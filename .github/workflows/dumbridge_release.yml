@@ -93,11 +93,25 @@ jobs:
             probe: native
           - host: ubuntu-latest
             target: aarch64-unknown-linux-gnu
-            # Upstream additionally exports CC/CXX/LINKER=aarch64-linux-gnu-gcc,
-            # which overrides the napi-cross toolchain and links against the
-            # host distro's glibc (2.34+ symbols on ubuntu-24.04). Pure
-            # --use-napi-cross keeps the 2.17 floor, same as the x64 job.
-            build: yarn build --target aarch64-unknown-linux-gnu --use-napi-cross
+            # Neither upstream recipe survives a hosted runner: distro
+            # aarch64-linux-gnu-gcc links against ubuntu-24.04's glibc
+            # (2.34 floor), and napi-cross's gcc is too old to assemble
+            # ring's ARMv8 asm (#error "__ARM_ARCH"). Reuse the proven
+            # musl zig shim with an explicit glibc 2.17 pin instead.
+            setup: |
+              pip3 install ziglang
+            build: |-
+              set -e
+              mkdir -p "$HOME/zigshim"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang cc -target aarch64-linux-gnu.2.17 $A\n' > "$HOME/zigshim/zcc"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang c++ -target aarch64-linux-gnu.2.17 $A\n' > "$HOME/zigshim/zcxx"
+              chmod +x "$HOME/zigshim/zcc" "$HOME/zigshim/zcxx"
+              export CC_aarch64_unknown_linux_gnu="$HOME/zigshim/zcc"
+              export CXX_aarch64_unknown_linux_gnu="$HOME/zigshim/zcxx"
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$HOME/zigshim/zcc"
+              export TARGET_CC="$HOME/zigshim/zcc"
+              export TARGET_CXX="$HOME/zigshim/zcxx"
+              yarn build --target aarch64-unknown-linux-gnu
           - host: ubuntu-latest
             target: x86_64-unknown-linux-musl
             setup: |
