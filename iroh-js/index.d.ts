@@ -145,6 +145,20 @@ export declare class EndpointBuilder {
   alpns(alpns: Array<Array<number>>): void
   /** Set the relay mode. */
   relayMode(mode: RelayMode): void
+  /** Configure HTTP(S) proxying from standard proxy environment variables. */
+  proxyFromEnv(): void
+  /** Configure an explicit HTTP(S) proxy URL. */
+  proxyUrl(url: string): void
+  /**
+   * Add extra trusted CA root certificates (PEM) for non-iroh TLS.
+   *
+   * Trust is additive: the embedded WebPKI/Mozilla roots stay trusted and the
+   * PEM-encoded certificates are layered on top. This covers TLS-intercepting
+   * proxies that present a private MITM CA (the same rustls config verifies the
+   * proxy's TLS and the relay TLS inside the CONNECT tunnel). Native iroh
+   * connections are unaffected — they use iroh's own cryptographic auth.
+   */
+  caExtraRootsPem(pem: string): void
   /** Set the address the endpoint binds to (`host:port`). */
   bindAddr(addr: string): void
   /** Bind the endpoint. */

@@ -2662,6 +2662,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "rustls-pki-types",
  "tokio",
  "tracing",
  "tracing-subscriber",

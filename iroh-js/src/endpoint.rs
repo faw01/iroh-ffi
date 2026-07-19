@@ -85,6 +85,42 @@ impl EndpointBuilder {
         self.map(|b| b.relay_mode(mode));
     }
 
+    /// Configure HTTP(S) proxying from standard proxy environment variables.
+    #[napi]
+    pub fn proxy_from_env(&self) {
+        self.map(|b| b.proxy_from_env());
+    }
+
+    /// Configure an explicit HTTP(S) proxy URL.
+    #[napi]
+    pub fn proxy_url(&self, url: String) -> Result<()> {
+        let url = url::Url::parse(&url).map_err(anyhow::Error::from)?;
+        self.map(|b| b.proxy_url(url));
+        Ok(())
+    }
+
+    /// Add extra trusted CA root certificates (PEM) for non-iroh TLS.
+    ///
+    /// Trust is additive: the embedded WebPKI/Mozilla roots stay trusted and the
+    /// PEM-encoded certificates are layered on top. This covers TLS-intercepting
+    /// proxies that present a private MITM CA (the same rustls config verifies the
+    /// proxy's TLS and the relay TLS inside the CONNECT tunnel). Native iroh
+    /// connections are unaffected — they use iroh's own cryptographic auth.
+    #[napi]
+    pub fn ca_extra_roots_pem(&self, pem: String) -> Result<()> {
+        use rustls_pki_types::{CertificateDer, pem::PemObject};
+
+        let certs = CertificateDer::pem_slice_iter(pem.as_bytes())
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|e| anyhow::anyhow!("failed to parse CA PEM: {e}"))?;
+        if certs.is_empty() {
+            return Err(anyhow::anyhow!("no certificates found in CA PEM").into());
+        }
+        let ca = iroh::tls::CaTlsConfig::default().with_extra_roots(certs);
+        self.map(|b| b.ca_tls_config(ca));
+        Ok(())
+    }
+
     /// Set the address the endpoint binds to (`host:port`).
     #[napi]
     pub fn bind_addr(&self, addr: String) -> Result<()> {
