@@ -1,0 +1,316 @@
+# Build + publish the `dumbridge-iroh` fork of @number0/iroh for all 11
+# upstream napi targets. Adapted from ci_js.yml with three changes:
+#   - self-hosted runners -> GitHub-hosted (ubuntu-latest / ubuntu-24.04-arm /
+#     macos-latest / windows-latest / windows-11-arm; all free for public repos)
+#   - linux-gnu targets build with --use-napi-cross so the glibc floor is 2.17
+#     instead of the runner's (ubuntu-24.04 = 2.39, too new for older distros)
+#   - publish auths with an npm automation token (secret NPM_TOKEN) instead of
+#     per-package trusted publishing: the 11 dumbridge-iroh-<triple> names
+#     don't exist on npm yet, and trusted publishing can't be configured for
+#     unpublished names.
+#
+# Runs on the `dumbridge` branch only. Trigger:
+#   validation (no publish):  gh workflow run dumbridge_release.yml --ref dumbridge
+#   publish:                  gh workflow run dumbridge_release.yml --ref dumbridge -f publish=true
+#                             (or push a dumbridge-v* tag on the branch)
+name: dumbridge release
+
+env:
+  DEBUG: napi:*
+  APP_NAME: iroh
+  MACOSX_DEPLOYMENT_TARGET: '10.13'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to npm (requires NPM_TOKEN secret)'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'dumbridge-v*'
+
+jobs:
+  preflight:
+    name: Preflight guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard against aws-lc-sys
+        # iroh's default TLS backend is ring, which cross-compiles cleanly on
+        # every target below. aws-lc-sys (cmake + NASM + per-target assembler)
+        # does not. If a future upstream re-sync flips the default, fail here
+        # instead of deep inside a zig cross-compile.
+        run: '! grep -q ''name = "aws-lc-sys"'' Cargo.lock'
+      - name: Guard package identity
+        working-directory: ./iroh-js
+        run: |
+          node -e '
+            const p = require("./package.json")
+            const assert = require("node:assert")
+            assert.equal(p.name, "dumbridge-iroh")
+            assert.equal(p.napi.packageName, "dumbridge-iroh")
+            assert.ok(!p.optionalDependencies, "optionalDependencies must not be committed; napi pre-publish writes them at publish time")
+            for (const sub of require("node:fs").readdirSync("npm")) {
+              const sp = require(`./npm/${sub}/package.json`)
+              assert.equal(sp.name, `dumbridge-iroh-${sub}`)
+              assert.equal(sp.version, p.version)
+            }
+            console.log(`preflight ok: ${p.name}@${p.version}`)
+          '
+
+  build:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - host: windows-latest
+            build: yarn build
+            target: x86_64-pc-windows-msvc
+            probe: native
+          - host: windows-latest
+            target: aarch64-pc-windows-msvc
+            build: yarn build --target aarch64-pc-windows-msvc
+          - host: macos-latest
+            target: aarch64-apple-darwin
+            build: yarn build --target aarch64-apple-darwin
+            probe: native
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            # Upstream builds this natively on an old-glibc self-hosted box;
+            # hosted ubuntu-24.04 would stamp a glibc 2.39 floor. napi-cross
+            # pins 2.17, same as the other gnu targets.
+            build: yarn build --target x86_64-unknown-linux-gnu --use-napi-cross
+            probe: native
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            setup: |
+              sudo apt-get update
+              sudo apt-get -y install gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+            build: |-
+              set -e &&
+              export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc &&
+              export CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++ &&
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc &&
+              yarn build --target aarch64-unknown-linux-gnu --use-napi-cross
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            setup: |
+              pip3 install ziglang
+            build: |-
+              set -e
+              mkdir -p "$HOME/zigshim"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang cc -target x86_64-linux-musl $A\n' > "$HOME/zigshim/zcc"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang c++ -target x86_64-linux-musl $A\n' > "$HOME/zigshim/zcxx"
+              chmod +x "$HOME/zigshim/zcc" "$HOME/zigshim/zcxx"
+              export CC_x86_64_unknown_linux_musl="$HOME/zigshim/zcc"
+              export CXX_x86_64_unknown_linux_musl="$HOME/zigshim/zcxx"
+              export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$HOME/zigshim/zcc"
+              export TARGET_CC="$HOME/zigshim/zcc"
+              export TARGET_CXX="$HOME/zigshim/zcxx"
+              yarn build --target x86_64-unknown-linux-musl
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            setup: |
+              pip3 install ziglang
+            build: |-
+              set -e
+              mkdir -p "$HOME/zigshim"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang cc -target aarch64-linux-musl $A\n' > "$HOME/zigshim/zcc"
+              printf '#!/bin/sh\nA=;for x in "$@";do case "$x" in --target=*) ;; *) A="$A $x";; esac;done;exec python3 -m ziglang c++ -target aarch64-linux-musl $A\n' > "$HOME/zigshim/zcxx"
+              chmod +x "$HOME/zigshim/zcc" "$HOME/zigshim/zcxx"
+              export CC_aarch64_unknown_linux_musl="$HOME/zigshim/zcc"
+              export CXX_aarch64_unknown_linux_musl="$HOME/zigshim/zcxx"
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$HOME/zigshim/zcc"
+              export TARGET_CC="$HOME/zigshim/zcc"
+              export TARGET_CXX="$HOME/zigshim/zcxx"
+              yarn build --target aarch64-unknown-linux-musl
+          - host: ubuntu-latest
+            target: armv7-unknown-linux-gnueabihf
+            setup: |
+              sudo apt-get update
+              sudo apt-get install gcc-arm-linux-gnueabihf -y
+            build: yarn build --target armv7-unknown-linux-gnueabihf --use-napi-cross
+          - host: ubuntu-latest
+            target: armv7-unknown-linux-musleabihf
+            setup: |
+              sudo apt-get update
+              sudo apt-get -y install binutils-arm-linux-gnueabihf gcc-arm-linux-gnueabihf musl-tools musl-dev
+            build: yarn build --target armv7-unknown-linux-musleabihf --use-napi-cross
+          - host: ubuntu-latest
+            target: aarch64-linux-android
+            build: yarn build --target aarch64-linux-android
+          - host: ubuntu-latest
+            target: armv7-linux-androideabi
+            build: yarn build --target armv7-linux-androideabi
+    name: build - ${{ matrix.settings.target }}
+    runs-on: ${{ matrix.settings.host }}
+    defaults:
+      run:
+        working-directory: ./iroh-js
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enable corepack (yarn)
+        run: npm install -g corepack --force && corepack enable
+        shell: bash
+      - name: Install
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.settings.target }}
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.settings.target }}
+      - uses: goto-bus-stop/setup-zig@v2
+        if: ${{ matrix.settings.target == 'armv7-unknown-linux-gnueabihf' || matrix.settings.target == 'armv7-unknown-linux-musleabihf' }}
+        with:
+          version: 0.11.0
+      - name: Setup toolchain
+        run: ${{ matrix.settings.setup }}
+        if: ${{ matrix.settings.setup }}
+        shell: bash
+      - name: Setup Android NDK
+        if: ${{ contains(matrix.settings.target, 'android') }}
+        uses: arqu/setup-ndk@main
+        id: setup-ndk
+        with:
+          ndk-version: r23
+          add-to-path: true
+      - name: Install dependencies
+        run: yarn install
+      - name: Build
+        run: ${{ matrix.settings.build }}
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_LATEST_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+      - name: Assert glibc floor
+        # napi-cross pins glibc 2.17; a symbol above that means the cross
+        # toolchain was silently bypassed and the artifact won't load on
+        # older distros that stock @number0/iroh supports.
+        if: ${{ contains(matrix.settings.target, 'linux') && contains(matrix.settings.target, 'gnu') }}
+        run: |
+          strings iroh.*.node | grep -oE 'GLIBC_2\.[0-9]+' | sort -u
+          ! strings iroh.*.node | grep -oE 'GLIBC_2\.[0-9]+' | grep -qE 'GLIBC_2\.(1[89]|[2-9][0-9])'
+        shell: bash
+      - name: Probe (host-runnable artifact)
+        if: ${{ matrix.settings.probe == 'native' }}
+        run: node test/dumbridge-probe.mjs
+        shell: bash
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: iroh-js/${{ env.APP_NAME }}.*.node
+          if-no-files-found: error
+
+  # Cross-built artifacts probed on real hardware of the target arch. The
+  # probe is dependency-free (plain `node test/dumbridge-probe.mjs`), so no
+  # yarn install is needed here. armv7 + android stay build-only, same as
+  # upstream (no Bun runtime exists there, so dumbridge cannot run anyway).
+  test:
+    name: probe - ${{ matrix.settings.target }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            docker: node:24-alpine
+            platform: linux/amd64
+          - host: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - host: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            docker: node:24-alpine
+            platform: linux/arm64
+          - host: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.settings.host }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup node
+        if: ${{ !matrix.settings.docker }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: iroh-js/
+      - name: Probe
+        if: ${{ !matrix.settings.docker }}
+        run: node test/dumbridge-probe.mjs
+        working-directory: ./iroh-js
+      - name: Probe in docker
+        if: ${{ matrix.settings.docker }}
+        run: docker run --rm --platform ${{ matrix.settings.platform }} -v $(pwd)/iroh-js:/build -w /build ${{ matrix.settings.docker }} node test/dumbridge-probe.mjs
+
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    needs:
+      - test
+    defaults:
+      run:
+        working-directory: ./iroh-js
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Enable corepack (yarn)
+        run: npm install -g corepack --force && corepack enable
+      - name: Install dependencies
+        run: yarn install
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: iroh-js/artifacts/
+      - name: Move artifacts
+        run: yarn artifacts
+      - name: Assert all 11 artifacts staged
+        # `napi pre-publish` only WARNS on a missing artifact but still lists
+        # every target in optionalDependencies — which would ship a manifest
+        # pointing at packages that were never published. Hard-fail instead.
+        run: |
+          count=$(find npm -name 'iroh.*.node' | wc -l)
+          find npm -name 'iroh.*.node'
+          [ "$count" -eq 11 ] || { echo "expected 11 platform artifacts, got $count" >&2; exit 1; }
+      - name: Validate packaging (no publish)
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+        run: |
+          yarn napi pre-publish -t npm --no-gh-release --dry-run
+          npm pack
+          tar -tzf dumbridge-iroh-*.tgz | head -30
+          echo "validation run only — skipping npm publish (dispatch with -f publish=true, or push a dumbridge-v* tag)"
+      - name: Publish
+        # prepublishOnly runs `napi pre-publish -t npm --no-gh-release`, which
+        # publishes the 11 dumbridge-iroh-<triple> packages from npm/ and
+        # rewrites optionalDependencies before the main package is published.
+        # Published under dist-tag `proxy`: npm 11.5+ refuses prerelease
+        # versions on `latest`, and dumbridge pins the exact version anyway.
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_TAG: proxy
