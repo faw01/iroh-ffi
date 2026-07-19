@@ -1,6 +1,6 @@
 {
   "name": "dumbridge-iroh-linux-arm-gnueabihf",
-  "version": "1.0.0-proxy.1",
+  "version": "1.0.0",
   "cpu": [
     "arm"
   ],

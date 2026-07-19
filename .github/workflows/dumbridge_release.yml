@@ -317,10 +317,10 @@ jobs:
         # prepublishOnly runs `napi pre-publish -t npm --no-gh-release`, which
         # publishes the 11 dumbridge-iroh-<triple> packages from npm/ and
         # rewrites optionalDependencies before the main package is published.
-        # Published under dist-tag `proxy`: npm 11.5+ refuses prerelease
-        # versions on `latest`, and dumbridge pins the exact version anyway.
+        # Stable versions publish under the default `latest` dist-tag; the
+        # earlier 1.0.0-proxy.* prereleases stayed on `proxy` because npm
+        # 11.5+ refuses prerelease versions on `latest`.
         if: ${{ github.event_name == 'push' || inputs.publish }}
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_TAG: proxy

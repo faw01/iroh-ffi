@@ -7,7 +7,7 @@
     "dumbridge",
     "napi"
   ],
-  "version": "1.0.0-proxy.1",
+  "version": "1.0.0",
   "type": "commonjs",
   "main": "index.js",
   "types": "index.d.ts",
