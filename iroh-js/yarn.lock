@@ -833,16 +833,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@number0/iroh@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "@number0/iroh@workspace:."
-  dependencies:
-    "@napi-rs/cli": "npm:^3.6.2"
-    typedoc: "npm:^0.27.6"
-    typescript: "npm:~5.8.3"
-  languageName: unknown
-  linkType: soft
-
 "@octokit/auth-token@npm:^6.0.0":
   version: 6.0.0
   resolution: "@octokit/auth-token@npm:6.0.0"
@@ -1101,6 +1091,16 @@ __metadata:
   checksum: 10c0/d79136ec6c83ecbefd0f6a5593da6a9c91ec4d7ddc4b54c883d6e71ec9accb5f67a1a5e96d00a328196b5b5c86d365e98d8a3a70856aaf16b4e7b1985e67f5a6
   languageName: node
   linkType: hard
+
+"dumbridge-iroh@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "dumbridge-iroh@workspace:."
+  dependencies:
+    "@napi-rs/cli": "npm:^3.6.2"
+    typedoc: "npm:^0.27.6"
+    typescript: "npm:~5.8.3"
+  languageName: unknown
+  linkType: soft
 
 "emnapi@npm:^1.9.1":
   version: 1.10.0

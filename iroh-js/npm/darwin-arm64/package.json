@@ -1,9 +1,6 @@
 {
-  "name": "@number0/iroh-darwin-arm64",
-  "version": "1.0.0",
-  "os": [
-    "darwin"
-  ],
+  "name": "dumbridge-iroh-darwin-arm64",
+  "version": "1.0.0-proxy.1",
   "cpu": [
     "arm64"
   ],
@@ -11,12 +8,22 @@
   "files": [
     "iroh.darwin-arm64.node"
   ],
+  "description": "Patched iroh Node binding for dumbridge (proxyUrl + caExtraRootsPem). Drop-in for @number0/iroh@1.0.0.",
+  "keywords": [
+    "iroh",
+    "dumbridge",
+    "napi"
+  ],
+  "author": "number0",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "node": ">= 20.3.0"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/n0-computer/iroh-ffi.git"
+    "url": "https://github.com/faw01/iroh-ffi.git"
   },
-  "license": "MIT",
-  "engines": {
-    "node": ">= 10"
-  }
+  "os": [
+    "darwin"
+  ]
 }

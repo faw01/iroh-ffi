@@ -1,3 +1,3 @@
-# `@number0/iroh-linux-arm64-gnu`
+# `dumbridge-iroh-linux-arm64-gnu`
 
-This is the **aarch64-unknown-linux-gnu** binary for `@number0/iroh`
+This is the **aarch64-unknown-linux-gnu** binary for `dumbridge-iroh`

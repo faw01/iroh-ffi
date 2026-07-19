@@ -1,26 +1,22 @@
 {
-  "name": "@number0/iroh",
+  "name": "dumbridge-iroh",
   "author": "number0",
-  "description": "A toolkit for building distributed applications",
+  "description": "Patched iroh Node binding for dumbridge (proxyUrl + caExtraRootsPem). Drop-in for @number0/iroh@1.0.0.",
   "keywords": [
     "iroh",
-    "distributed",
-    "applications",
-    "p2p",
-    "peer-to-peer",
-    "networking",
-    "network",
-    "protocol"
+    "dumbridge",
+    "napi"
   ],
-  "version": "1.0.0",
+  "version": "1.0.0-proxy.1",
   "type": "commonjs",
-  "main": "iroh-js/index.js",
-  "types": "iroh-js/index.d.ts",
+  "main": "index.js",
+  "types": "index.d.ts",
   "engines": {
     "node": ">= 20.3.0"
   },
   "napi": {
     "binaryName": "iroh",
+    "packageName": "dumbridge-iroh",
     "targets": [
       "aarch64-apple-darwin",
       "aarch64-linux-android",
@@ -37,7 +33,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/n0-computer/iroh-ffi.git"
+    "url": "https://github.com/faw01/iroh-ffi.git"
   },
   "license": "MIT OR Apache-2.0",
   "devDependencies": {

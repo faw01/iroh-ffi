@@ -1,6 +1,11 @@
-# `@number0/iroh`
+# `dumbridge-iroh`
 
-> A toolkit for building distributed applications
+> Patched fork of [`@number0/iroh`](https://www.npmjs.com/package/@number0/iroh) for the
+> dumbridge CLI. Adds `EndpointBuilder.proxyUrl`, `proxyFromEnv`, and `caExtraRootsPem`
+> (HTTP(S) proxy dialing + additive CA trust for TLS-intercepting proxies).
+> Base: upstream commit `66e628e` (`@number0/iroh@1.0.0`). The `dumbridge` branch carries
+> the patch; `main` mirrors upstream. Consumed via the npm alias
+> `"@number0/iroh": "npm:dumbridge-iroh@<version>"` — everything else is upstream, verbatim.
 
 ## Install
 
