@@ -6,23 +6,21 @@ use napi_derive::napi;
 
 use crate::Endpoint;
 
-/// Build options for [`ServicesClient`].
 #[derive(Debug, Default)]
 #[napi(object)]
 pub struct ServicesOptions {
-    /// Encoded API secret string (`services1...`).
+
     pub api_secret: Option<String>,
-    /// If true, read the API secret from `IROH_SERVICES_API_SECRET`.
+
     pub api_secret_from_env: Option<bool>,
-    /// Unencrypted PEM-encoded OpenSSH ed25519 private key.
+
     pub ssh_key_pem: Option<String>,
-    /// Optional endpoint name to register cloud-side.
+
     pub name: Option<String>,
-    /// Metrics push interval (ms). `0` disables interval pushes.
+
     pub metrics_interval_ms: Option<i64>,
 }
 
-/// Flattened summary of an `iroh_services` diagnostics report.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct DiagnosticsSummary {
@@ -55,7 +53,6 @@ impl From<iroh_services::net_diagnostics::DiagnosticsReport> for DiagnosticsSumm
     }
 }
 
-/// Client for services.iroh.computer.
 #[napi]
 pub struct ServicesClient {
     inner: Client,
@@ -63,7 +60,7 @@ pub struct ServicesClient {
 
 #[napi]
 impl ServicesClient {
-    /// Build a new client bound to the given endpoint.
+
     #[napi(factory)]
     pub async fn create(endpoint: &Endpoint, options: ServicesOptions) -> Result<ServicesClient> {
         let mut builder: ClientBuilder = Client::builder(endpoint.raw());
@@ -117,7 +114,7 @@ impl ServicesClient {
         Ok(ServicesClient { inner })
     }
 
-    /// Read the current endpoint name from the local client.
+
     #[napi]
     pub async fn name(&self) -> Result<Option<String>> {
         self.inner
@@ -126,7 +123,7 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-    /// Set the endpoint name cloud-side.
+
     #[napi]
     pub async fn set_name(&self, name: String) -> Result<()> {
         self.inner
@@ -135,7 +132,7 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-    /// Ping the remote service.
+
     #[napi]
     pub async fn ping(&self) -> Result<()> {
         self.inner
@@ -145,7 +142,7 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-    /// Force a metrics flush.
+
     #[napi]
     pub async fn push_metrics(&self) -> Result<()> {
         self.inner
@@ -154,7 +151,7 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-    /// Run a network-diagnostics report, optionally submitting it.
+
     #[napi]
     pub async fn submit_network_diagnostics(&self, send: bool) -> Result<DiagnosticsSummary> {
         let report = self

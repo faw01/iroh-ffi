@@ -1,4 +1,4 @@
-/// An Error.
+
 #[derive(Debug, thiserror::Error, uniffi::Object)]
 #[error("{e:?}")]
 #[uniffi::export(Debug)]
@@ -19,9 +19,6 @@ impl From<anyhow::Error> for IrohError {
     }
 }
 
-/// Catch-all conversion for the n0-error / snafu typed errors that iroh now
-/// returns from its public APIs. Wraps them in an `anyhow::Error` via Debug
-/// so we get the full stack trace in the FFI message.
 macro_rules! from_iroh_err {
     ($($path:path),* $(,)?) => {
         $(
