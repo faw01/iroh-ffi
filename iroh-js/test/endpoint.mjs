@@ -6,6 +6,7 @@ const { Endpoint, EndpointTicket, RelayMode, presetMinimal } = pkg
 
 const ALPN = Array.from(Buffer.from('iroh-ffi/test/0', 'utf8'))
 
+// A "preset" in JS is any function that configures an EndpointBuilder.
 async function bindMinimal() {
   const b = Endpoint.builder()
   presetMinimal(b)
@@ -52,6 +53,7 @@ suite('endpoint', () => {
   })
 
   test('custom preset function', async () => {
+    // A user-defined preset is just a function over the builder.
     const myPreset = (b) => {
       b.applyMinimal()
       b.alpns([ALPN])

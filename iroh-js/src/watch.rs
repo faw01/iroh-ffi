@@ -5,6 +5,7 @@ use tokio::sync::Mutex;
 
 use crate::{EndpointAddr, PathEvent, PathSnapshot};
 
+/// Handle to a running watcher task. Call `stop()` (or drop) to unregister.
 #[napi]
 pub struct WatchHandle {
     task: Mutex<Option<AbortOnDropHandle<()>>>,
@@ -20,6 +21,7 @@ impl WatchHandle {
 
 #[napi]
 impl WatchHandle {
+    /// Stop the watcher, aborting the background task.
     #[napi]
     pub async fn stop(&self) {
         self.task.lock().await.take();

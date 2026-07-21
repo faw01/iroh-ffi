@@ -1,3 +1,11 @@
+// dumbridge fork smoke probe. Run against a locally-present iroh.<abi>.node:
+//   node test/dumbridge-probe.mjs
+//
+// Asserts the artifact loads, that the fork's proxy/CA API surface exists
+// (a stock @number0/iroh binding reports `undefined` for these), and that a
+// real FFI roundtrip works. This is the release gate for every platform
+// artifact — a binary that builds but cannot load or lacks the patch fails
+// here, not on a user's machine.
 import assert from 'node:assert'
 import { createRequire } from 'node:module'
 
@@ -9,15 +17,18 @@ assert.equal(manifest.name, 'dumbridge-iroh', `package.json name is ${manifest.n
 const binding = require('../index.js')
 const { Endpoint, SecretKey } = binding
 
+// Stock FFI roundtrip: allocate in Rust, cross the boundary both ways.
 const secret = SecretKey.generate()
 assert.equal(secret.toBytes().length, 32)
 assert.equal(secret.public().toBytes().length, 32)
 
+// Fork surface: these methods only exist on the patched binding.
 const builder = Endpoint.builder()
 for (const method of ['proxyUrl', 'proxyFromEnv', 'caExtraRootsPem']) {
   assert.equal(typeof builder[method], 'function', `EndpointBuilder.${method} missing — stock binding?`)
 }
 
+// Exercise the Rust paths, not just the JS surface.
 builder.proxyUrl('http://127.0.0.1:8080')
 assert.throws(() => Endpoint.builder().proxyUrl('::not a url::'))
 

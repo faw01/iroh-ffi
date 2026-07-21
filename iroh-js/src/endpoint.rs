@@ -7,6 +7,19 @@ use tokio::sync::Mutex;
 
 use crate::{EndpointAddr, RelayMode, SecretKey, WatchHandle, path, watch};
 
+/// A mutable handle to an endpoint builder.
+///
+/// Mirrors the uniffi `EndpointBuilder`. A "preset" in JS is simply any
+/// function `(builder: EndpointBuilder) => void` — call one of the built-in
+/// [`presetN0`] / [`presetMinimal`] / [`presetN0DisableRelay`] helpers (which
+/// install the crypto provider) and then layer on your own configuration.
+///
+/// ```js
+/// const b = Endpoint.builder()
+/// presetMinimal(b)
+/// b.alpns([alpn])
+/// const ep = await b.bind()
+/// ```
 #[napi]
 pub struct EndpointBuilder {
     inner: std::sync::Mutex<Option<iroh::endpoint::Builder>>,
@@ -31,21 +44,25 @@ impl EndpointBuilder {
 
 #[napi]
 impl EndpointBuilder {
+    /// Replay the n0 production preset (relays + discovery + crypto provider).
     #[napi]
     pub fn apply_n0(&self) {
         self.map(|b| presets::N0.apply(b));
     }
 
+    /// Replay the minimal preset (crypto provider only, no external deps).
     #[napi]
     pub fn apply_minimal(&self) {
         self.map(|b| presets::Minimal.apply(b));
     }
 
+    /// Replay the n0 preset with relays disabled.
     #[napi]
     pub fn apply_n0_disable_relay(&self) {
         self.map(|b| presets::N0DisableRelay.apply(b));
     }
 
+    /// Set the endpoint secret key (32 bytes).
     #[napi]
     pub fn secret_key(&self, bytes: Vec<u8>) -> Result<()> {
         let key: [u8; 32] = bytes
@@ -55,22 +72,26 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Set the advertised ALPNs.
     #[napi]
     pub fn alpns(&self, alpns: Vec<Vec<u8>>) {
         self.map(|b| b.alpns(alpns));
     }
 
+    /// Set the relay mode.
     #[napi]
     pub fn relay_mode(&self, mode: &RelayMode) {
         let mode = mode.0.clone();
         self.map(|b| b.relay_mode(mode));
     }
 
+    /// Configure HTTP(S) proxying from standard proxy environment variables.
     #[napi]
     pub fn proxy_from_env(&self) {
         self.map(|b| b.proxy_from_env());
     }
 
+    /// Configure an explicit HTTP(S) proxy URL.
     #[napi]
     pub fn proxy_url(&self, url: String) -> Result<()> {
         let url = url::Url::parse(&url).map_err(anyhow::Error::from)?;
@@ -78,6 +99,13 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Add extra trusted CA root certificates (PEM) for non-iroh TLS.
+    ///
+    /// Trust is additive: the embedded WebPKI/Mozilla roots stay trusted and the
+    /// PEM-encoded certificates are layered on top. This covers TLS-intercepting
+    /// proxies that present a private MITM CA (the same rustls config verifies the
+    /// proxy's TLS and the relay TLS inside the CONNECT tunnel). Native iroh
+    /// connections are unaffected — they use iroh's own cryptographic auth.
     #[napi]
     pub fn ca_extra_roots_pem(&self, pem: String) -> Result<()> {
         use rustls_pki_types::{CertificateDer, pem::PemObject};
@@ -93,6 +121,7 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Set the address the endpoint binds to (`host:port`).
     #[napi]
     pub fn bind_addr(&self, addr: String) -> Result<()> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
@@ -102,6 +131,7 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Bind the endpoint.
     #[napi]
     pub async fn bind(&self) -> Result<Endpoint> {
         let builder = self
@@ -115,21 +145,25 @@ impl EndpointBuilder {
     }
 }
 
+/// The n0 production preset (relays + discovery).
 #[napi]
 pub fn preset_n0(builder: &EndpointBuilder) {
     builder.apply_n0();
 }
 
+/// The minimal preset (no external dependencies; good for tests / offline).
 #[napi]
 pub fn preset_minimal(builder: &EndpointBuilder) {
     builder.apply_minimal();
 }
 
+/// The n0 preset with relays disabled.
 #[napi]
 pub fn preset_n0_disable_relay(builder: &EndpointBuilder) {
     builder.apply_n0_disable_relay();
 }
 
+/// Which side of a connection we are.
 #[derive(Debug, Clone, Copy)]
 #[napi(string_enum)]
 pub enum Side {
@@ -146,15 +180,17 @@ impl From<iroh::endpoint::Side> for Side {
     }
 }
 
+/// Where an incoming connection came from.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct IncomingAddr {
+    /// One of "ip" | "relay" | "custom".
     pub kind: String,
-
+    /// `ip:port` for ip, relay URL for relay.
     pub addr: Option<String>,
-
+    /// Remote endpoint id (relay only).
     pub endpoint_id: Option<String>,
-
+    /// Debug description (custom only).
     pub description: Option<String>,
 }
 
@@ -189,9 +225,11 @@ impl From<iroh::endpoint::IncomingAddr> for IncomingAddr {
     }
 }
 
+/// The local address that received an incoming connection.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct IncomingLocalAddr {
+    /// One of "ip" | "relay" | "custom".
     pub kind: String,
     pub addr: Option<String>,
     pub description: Option<String>,
@@ -224,6 +262,7 @@ impl From<iroh::endpoint::LocalTransportAddr> for IncomingLocalAddr {
     }
 }
 
+/// A snapshot value for a single endpoint metric.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct CounterStats {
@@ -231,6 +270,7 @@ pub struct CounterStats {
     pub description: String,
 }
 
+/// Flat snapshot of headline connection statistics.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct ConnectionStats {
@@ -242,6 +282,10 @@ pub struct ConnectionStats {
     pub lost_bytes: i64,
 }
 
+/// Options passed to [`Endpoint::bind`].
+///
+/// `bind` applies the n0 preset by default. For a custom preset use
+/// [`Endpoint::builder`] + the `EndpointBuilder` surface.
 #[derive(Debug, Default)]
 #[napi(object)]
 pub struct EndpointOptions {
@@ -250,6 +294,7 @@ pub struct EndpointOptions {
     pub alpns: Option<Vec<Vec<u8>>>,
 }
 
+/// An iroh endpoint.
 #[napi]
 pub struct Endpoint {
     inner: endpoint::Endpoint,
@@ -263,11 +308,14 @@ impl Endpoint {
 
 #[napi]
 impl Endpoint {
+    /// Create an endpoint builder (starts empty — apply a preset).
     #[napi]
     pub fn builder() -> EndpointBuilder {
         EndpointBuilder::new(iroh::endpoint::Builder::empty())
     }
 
+    /// Bind a new endpoint. Applies the n0 preset, then the given options.
+    /// For a custom preset use [`Endpoint::builder`].
     #[napi(factory)]
     pub async fn bind(
         options: Option<EndpointOptions>,
@@ -293,16 +341,19 @@ impl Endpoint {
         wrapper.bind().await
     }
 
+    /// This endpoint's id.
     #[napi]
     pub fn id(&self) -> crate::EndpointId {
         self.inner.id().into()
     }
 
+    /// The [`EndpointAddr`] for this endpoint.
     #[napi]
     pub fn addr(&self) -> EndpointAddr {
         self.inner.addr().into()
     }
 
+    /// Look up cached information about a remote endpoint, if any.
     #[napi]
     pub async fn remote_addr(&self, id: &crate::EndpointId) -> Result<Option<EndpointAddr>> {
         let id: iroh::EndpointId = id.into();
@@ -315,6 +366,7 @@ impl Endpoint {
         Ok(Some(iroh::EndpointAddr::from_parts(id, addrs).into()))
     }
 
+    /// Current statistics for this endpoint.
     #[napi]
     pub fn stats(&self) -> std::collections::HashMap<String, CounterStats> {
         use iroh_metrics::{MetricValue, MetricsGroupSet};
@@ -339,16 +391,19 @@ impl Endpoint {
             .collect()
     }
 
+    /// The secret key backing this endpoint's identity.
     #[napi]
     pub fn secret_key(&self) -> SecretKey {
         self.inner.secret_key().clone().into()
     }
 
+    /// Replace the set of advertised ALPNs.
     #[napi]
     pub fn set_alpns(&self, alpns: Vec<Vec<u8>>) {
         self.inner.set_alpns(alpns);
     }
 
+    /// Add an external (manually-known) socket address.
     #[napi]
     pub async fn add_external_addr(&self, addr: String) -> Result<()> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
@@ -356,12 +411,14 @@ impl Endpoint {
         Ok(())
     }
 
+    /// Remove a previously-added external address.
     #[napi]
     pub async fn remove_external_addr(&self, addr: String) -> Result<bool> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_external_addr(&socket).await)
     }
 
+    /// The local socket addresses this endpoint is bound to.
     #[napi]
     pub fn bound_sockets(&self) -> Vec<String> {
         self.inner
@@ -371,11 +428,13 @@ impl Endpoint {
             .collect()
     }
 
+    /// Resolves once the endpoint has a usable home relay.
     #[napi]
     pub async fn online(&self) {
         self.inner.online().await;
     }
 
+    /// Insert (or replace) a relay configuration at runtime.
     #[napi]
     pub async fn insert_relay(&self, config: crate::RelayConfig) -> Result<()> {
         let config: iroh::RelayConfig = config.try_into()?;
@@ -384,12 +443,14 @@ impl Endpoint {
         Ok(())
     }
 
+    /// Remove a relay configuration at runtime.
     #[napi]
     pub async fn remove_relay(&self, url: String) -> Result<bool> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_relay(&url).await.is_some())
     }
 
+    /// Connect to a remote endpoint via the given ALPN.
     #[napi]
     pub async fn connect(&self, addr: &EndpointAddr, alpn: Vec<u8>) -> Result<Connection> {
         let addr: iroh::EndpointAddr = addr.try_into()?;
@@ -401,6 +462,7 @@ impl Endpoint {
         Ok(Connection(Arc::new(conn)))
     }
 
+    /// Begin a connection attempt, returning the in-progress handle.
     #[napi]
     pub async fn connect_pending(&self, addr: &EndpointAddr, alpn: Vec<u8>) -> Result<Connecting> {
         let addr: iroh::EndpointAddr = addr.try_into()?;
@@ -412,38 +474,45 @@ impl Endpoint {
         Ok(Connecting(Mutex::new(Some(connecting))))
     }
 
+    /// Pull the next incoming connection attempt.
     #[napi]
     pub async fn accept_next(&self) -> Option<Incoming> {
         let inner = self.inner.accept().await?;
         Some(Incoming(Mutex::new(Some(inner))))
     }
 
+    /// Watch for changes to this endpoint's address.
     #[napi(ts_args_type = "callback: (addr: EndpointAddr) => void")]
     pub fn watch_addr(&self, callback: ThreadsafeFunction<EndpointAddr>) -> WatchHandle {
         watch::spawn_watch_addr(self.inner.clone(), callback)
     }
 
+    /// Watch for changes to the connected relays.
     #[napi(ts_args_type = "callback: (relayUrls: Array<string>) => void")]
     pub fn watch_home_relay(&self, callback: ThreadsafeFunction<Vec<String>>) -> WatchHandle {
         watch::spawn_home_relay_watch(self.inner.clone(), callback)
     }
 
+    /// Watch for network-stack changes.
     #[napi(ts_args_type = "callback: () => void")]
     pub fn watch_network_change(&self, callback: ThreadsafeFunction<()>) -> WatchHandle {
         watch::spawn_network_change_watch(self.inner.clone(), callback)
     }
 
+    /// Close the endpoint.
     #[napi]
     pub async fn close(&self) {
         self.inner.close().await;
     }
 
+    /// True if the endpoint is closed.
     #[napi]
     pub fn is_closed(&self) -> bool {
         self.inner.is_closed()
     }
 }
 
+/// An incoming connection that has not yet begun its server-side handshake.
 #[napi]
 pub struct Incoming(Mutex<Option<iroh::endpoint::Incoming>>);
 
@@ -526,6 +595,7 @@ impl Incoming {
     }
 }
 
+/// A server-side handshake in progress.
 #[napi]
 pub struct Accepting(Mutex<Option<iroh::endpoint::Accepting>>);
 
@@ -556,6 +626,7 @@ impl Accepting {
     }
 }
 
+/// A client-side handshake in progress.
 #[napi]
 pub struct Connecting(Mutex<Option<iroh::endpoint::Connecting>>);
 
@@ -595,6 +666,7 @@ impl Connecting {
     }
 }
 
+/// An active QUIC connection.
 #[napi]
 pub struct Connection(Arc<endpoint::Connection>);
 
@@ -783,6 +855,7 @@ impl Connection {
     }
 }
 
+/// A bidirectional QUIC stream pair.
 #[napi]
 pub struct BiStream {
     send: SendStream,
@@ -802,6 +875,7 @@ impl BiStream {
     }
 }
 
+/// The outgoing half of a QUIC stream.
 #[derive(Clone)]
 #[napi]
 pub struct SendStream(Arc<Mutex<endpoint::SendStream>>);
@@ -872,6 +946,7 @@ impl SendStream {
     }
 }
 
+/// The incoming half of a QUIC stream.
 #[derive(Clone)]
 #[napi]
 pub struct RecvStream(Arc<Mutex<endpoint::RecvStream>>);

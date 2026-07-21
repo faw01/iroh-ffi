@@ -3,6 +3,7 @@ use std::{str::FromStr, sync::Arc};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+/// Config for a single relay server.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct RelayConfig {
@@ -35,6 +36,7 @@ impl From<&iroh::RelayConfig> for RelayConfig {
     }
 }
 
+/// A collection of relay servers an endpoint should consider.
 #[derive(Debug, Clone)]
 #[napi]
 pub struct RelayMap(pub(crate) iroh::RelayMap);
@@ -47,11 +49,13 @@ impl From<iroh::RelayMap> for RelayMap {
 
 #[napi]
 impl RelayMap {
+    /// Create an empty relay map.
     #[napi(factory)]
     pub fn empty() -> Self {
         Self(iroh::RelayMap::empty())
     }
 
+    /// Build a relay map from a list of relay URLs.
     #[napi(factory)]
     pub fn from_urls(urls: Vec<String>) -> Result<Self> {
         let map = iroh::RelayMap::try_from_iter(urls.iter().map(|s| s.as_str()))
@@ -59,6 +63,7 @@ impl RelayMap {
         Ok(Self(map))
     }
 
+    /// Insert a relay (replacing any prior entry for the same URL).
     #[napi]
     pub fn insert(&self, config: RelayConfig) -> Result<()> {
         let config: iroh::RelayConfig = config.try_into()?;
@@ -67,24 +72,28 @@ impl RelayMap {
         Ok(())
     }
 
+    /// Remove the entry for the given relay URL. Returns true if removed.
     #[napi]
     pub fn remove(&self, url: String) -> Result<bool> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.remove(&url).is_some())
     }
 
+    /// Check whether the given relay URL is in the map.
     #[napi]
     pub fn contains(&self, url: String) -> Result<bool> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.contains(&url))
     }
 
+    /// Look up the configuration for the given relay URL.
     #[napi]
     pub fn get(&self, url: String) -> Result<Option<RelayConfig>> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.get(&url).map(|c| (c.as_ref()).into()))
     }
 
+    /// All relay URLs currently in the map.
     #[napi]
     pub fn urls(&self) -> Vec<String> {
         self.0
@@ -94,16 +103,19 @@ impl RelayMap {
             .collect()
     }
 
+    /// Number of relays in the map.
     #[napi]
     pub fn len(&self) -> u32 {
         self.0.len() as _
     }
 
+    /// True if the map has no relays.
     #[napi]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
+    /// Clean string representation.
     #[napi]
     pub fn to_string(&self) -> String {
         let urls: Vec<String> = self
@@ -116,6 +128,7 @@ impl RelayMap {
     }
 }
 
+/// Configuration for which relay servers an endpoint uses.
 #[derive(Debug, Clone)]
 #[napi]
 pub struct RelayMode(pub(crate) iroh::RelayMode);
@@ -128,26 +141,31 @@ impl From<iroh::RelayMode> for RelayMode {
 
 #[napi]
 impl RelayMode {
+    /// No relays.
     #[napi(factory)]
     pub fn disabled() -> Self {
         Self(iroh::RelayMode::Disabled)
     }
 
+    /// Use the n0 production relay map.
     #[napi(factory)]
     pub fn default_mode() -> Self {
         Self(iroh::RelayMode::Default)
     }
 
+    /// Use the n0 staging relay map.
     #[napi(factory)]
     pub fn staging() -> Self {
         Self(iroh::RelayMode::Staging)
     }
 
+    /// Use a custom relay map.
     #[napi(factory)]
     pub fn custom(map: &RelayMap) -> Self {
         Self(iroh::RelayMode::Custom(map.0.clone()))
     }
 
+    /// Build a custom relay mode from a list of relay URLs.
     #[napi(factory)]
     pub fn custom_from_urls(urls: Vec<String>) -> Result<Self> {
         let urls: Vec<iroh::RelayUrl> = urls
@@ -157,11 +175,13 @@ impl RelayMode {
         Ok(Self(iroh::RelayMode::custom(urls)))
     }
 
+    /// The relay map this mode resolves to.
     #[napi]
     pub fn relay_map(&self) -> RelayMap {
         self.0.relay_map().into()
     }
 
+    /// Clean string representation.
     #[napi]
     pub fn to_string(&self) -> String {
         match &self.0 {

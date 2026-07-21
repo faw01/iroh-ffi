@@ -1,3 +1,12 @@
+//! Watcher callback bridges.
+//!
+//! `iroh::Endpoint` exposes a few values that change over time via the
+//! `n0_watcher::Watcher` trait (`watch_addr`, `home_relay_status`, etc.). That
+//! trait doesn't map naturally to uniffi, so the FFI exposes the same data via
+//! callback traits: register a callback and get back a [`WatchHandle`] that
+//! aborts the underlying task when dropped (or when [`WatchHandle::stop`] is
+//! called).
+
 use std::sync::Arc;
 
 use iroh::Watcher;
@@ -6,24 +15,30 @@ use tokio::sync::Mutex;
 
 use crate::{CallbackError, EndpointAddr};
 
+/// Callback invoked whenever the endpoint's [`EndpointAddr`] changes.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait AddrChangeCallback: Send + Sync + 'static {
     async fn on_change(&self, addr: Arc<EndpointAddr>) -> Result<(), CallbackError>;
 }
 
+/// Callback invoked whenever the home-relay connection status list changes.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait HomeRelayCallback: Send + Sync + 'static {
     async fn on_change(&self, relay_urls: Vec<String>) -> Result<(), CallbackError>;
 }
 
+/// Callback invoked when a network-stack change is detected (interface up/down,
+/// roaming, etc.).
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait NetworkChangeCallback: Send + Sync + 'static {
     async fn on_change(&self) -> Result<(), CallbackError>;
 }
 
+/// Handle to a running watcher task. Drop it (or call [`Self::stop`]) to
+/// unregister the callback.
 #[derive(uniffi::Object)]
 pub struct WatchHandle {
     task: Mutex<Option<AbortOnDropHandle<()>>>,
@@ -39,6 +54,7 @@ impl WatchHandle {
 
 #[uniffi::export]
 impl WatchHandle {
+    /// Stop the watcher, aborting the background task.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn stop(&self) {
         self.task.lock().await.take();

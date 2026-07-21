@@ -1,7 +1,18 @@
+//! Relay configuration surface.
+//!
+//! Mirrors `iroh::RelayMode`, `iroh::RelayMap`, and `iroh::RelayConfig`. Tickets
+//! and `RelayUrl`s use string passthrough — callers pass an HTTPS-style URL and
+//! we parse on entry.
+
 use std::{str::FromStr, sync::Arc};
 
 use crate::IrohError;
 
+/// Config for a single relay server.
+///
+/// `url` must parse as a `RelayUrl` (HTTPS URL). `quic_port` enables QUIC
+/// address discovery when set; leaving it `None` disables it. `auth_token`
+/// becomes an `Authorization: Bearer ...` header on the upgrade request.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RelayConfig {
     pub url: String,
@@ -35,6 +46,10 @@ impl From<&iroh::RelayConfig> for RelayConfig {
     }
 }
 
+/// A collection of relay servers an endpoint should consider.
+///
+/// Mirrors `iroh::RelayMap`. Construct with [`Self::empty`] or [`Self::from_urls`]
+/// and mutate with [`Self::insert`] / [`Self::remove`].
 #[derive(Debug, Clone, uniffi::Object)]
 #[uniffi::export(Display)]
 pub struct RelayMap(pub(crate) iroh::RelayMap);
@@ -59,11 +74,14 @@ impl std::fmt::Display for RelayMap {
 
 #[uniffi::export]
 impl RelayMap {
+    /// Create an empty relay map.
     #[uniffi::constructor]
     pub fn empty() -> Self {
         Self(iroh::RelayMap::empty())
     }
 
+    /// Build a relay map from a list of relay URLs (each becomes a default
+    /// [`RelayConfig`]).
     #[uniffi::constructor]
     pub fn from_urls(urls: Vec<String>) -> Result<Self, IrohError> {
         let map = iroh::RelayMap::try_from_iter(urls.iter().map(|s| s.as_str()))
@@ -71,6 +89,7 @@ impl RelayMap {
         Ok(Self(map))
     }
 
+    /// Insert a relay (replacing any prior entry for the same URL).
     pub fn insert(&self, config: RelayConfig) -> Result<(), IrohError> {
         let config: iroh::RelayConfig = config.try_into()?;
         let url = config.url.clone();
@@ -78,21 +97,26 @@ impl RelayMap {
         Ok(())
     }
 
+    /// Remove the entry for the given relay URL. Returns true if something was
+    /// removed.
     pub fn remove(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.remove(&url).is_some())
     }
 
+    /// Check whether the given relay URL is in the map.
     pub fn contains(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.contains(&url))
     }
 
+    /// Look up the configuration for the given relay URL.
     pub fn get(&self, url: String) -> Result<Option<RelayConfig>, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.get(&url).map(|c| (c.as_ref()).into()))
     }
 
+    /// All relay URLs currently in the map.
     pub fn urls(&self) -> Vec<String> {
         self.0
             .urls::<Vec<_>>()
@@ -101,15 +125,20 @@ impl RelayMap {
             .collect()
     }
 
+    /// Number of relays in the map.
     pub fn len(&self) -> u32 {
         self.0.len() as _
     }
 
+    /// True if the map has no relays.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 }
 
+/// Configuration for which relay servers an endpoint uses.
+///
+/// Mirrors `iroh::RelayMode`. Use one of the constructors below.
 #[derive(Debug, Clone, uniffi::Object)]
 #[uniffi::export(Display)]
 pub struct RelayMode(pub(crate) iroh::RelayMode);
@@ -135,26 +164,31 @@ impl std::fmt::Display for RelayMode {
 
 #[uniffi::export]
 impl RelayMode {
+    /// No relays — listening and dialing via relay are both disabled.
     #[uniffi::constructor]
     pub fn disabled() -> Self {
         Self(iroh::RelayMode::Disabled)
     }
 
+    /// Use the n0 production relay map.
     #[uniffi::constructor]
     pub fn default_mode() -> Self {
         Self(iroh::RelayMode::Default)
     }
 
+    /// Use the n0 staging relay map.
     #[uniffi::constructor]
     pub fn staging() -> Self {
         Self(iroh::RelayMode::Staging)
     }
 
+    /// Use a custom relay map.
     #[uniffi::constructor]
     pub fn custom(map: &RelayMap) -> Self {
         Self(iroh::RelayMode::Custom(map.0.clone()))
     }
 
+    /// Build a custom relay mode directly from a list of relay URLs.
     #[uniffi::constructor]
     pub fn custom_from_urls(urls: Vec<String>) -> Result<Self, IrohError> {
         let urls: Vec<iroh::RelayUrl> = urls
@@ -166,6 +200,7 @@ impl RelayMode {
         Ok(Self(iroh::RelayMode::custom(urls)))
     }
 
+    /// The relay map this mode resolves to.
     pub fn relay_map(&self) -> Arc<RelayMap> {
         Arc::new(self.0.relay_map().into())
     }

@@ -19,6 +19,7 @@ pub use services::*;
 pub use ticket::*;
 pub use watch::*;
 
+/// The logging level. See the rust (log crate)[https://docs.rs/log] for more information.
 #[derive(Debug)]
 #[napi(string_enum)]
 pub enum LogLevel {
@@ -43,6 +44,7 @@ impl From<LogLevel> for LevelFilter {
     }
 }
 
+/// Set the logging level.
 #[napi]
 pub fn set_log_level(level: LogLevel) {
     use tracing_subscriber::{fmt, prelude::*, reload};
