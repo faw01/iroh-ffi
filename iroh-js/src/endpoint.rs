@@ -85,13 +85,11 @@ impl EndpointBuilder {
         self.map(|b| b.relay_mode(mode));
     }
 
-    /// Configure HTTP(S) proxying from standard proxy environment variables.
     #[napi]
     pub fn proxy_from_env(&self) {
         self.map(|b| b.proxy_from_env());
     }
 
-    /// Configure an explicit HTTP(S) proxy URL.
     #[napi]
     pub fn proxy_url(&self, url: String) -> Result<()> {
         let url = url::Url::parse(&url).map_err(anyhow::Error::from)?;
@@ -99,13 +97,6 @@ impl EndpointBuilder {
         Ok(())
     }
 
-    /// Add extra trusted CA root certificates (PEM) for non-iroh TLS.
-    ///
-    /// Trust is additive: the embedded WebPKI/Mozilla roots stay trusted and the
-    /// PEM-encoded certificates are layered on top. This covers TLS-intercepting
-    /// proxies that present a private MITM CA (the same rustls config verifies the
-    /// proxy's TLS and the relay TLS inside the CONNECT tunnel). Native iroh
-    /// connections are unaffected — they use iroh's own cryptographic auth.
     #[napi]
     pub fn ca_extra_roots_pem(&self, pem: String) -> Result<()> {
         use rustls_pki_types::{CertificateDer, pem::PemObject};
