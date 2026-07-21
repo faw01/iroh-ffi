@@ -15,7 +15,6 @@ pub struct EndpointAddr {
 
 #[napi]
 impl EndpointAddr {
-
     #[napi(constructor)]
     pub fn new(id: &EndpointId, relay_url: Option<String>, addresses: Option<Vec<String>>) -> Self {
         Self {
@@ -25,30 +24,25 @@ impl EndpointAddr {
         }
     }
 
-
     #[napi]
     pub fn id(&self) -> EndpointId {
         EndpointId::from_raw_bytes(self.id)
     }
-
 
     #[napi]
     pub fn direct_addresses(&self) -> Vec<String> {
         self.addresses.clone()
     }
 
-
     #[napi]
     pub fn relay_url(&self) -> Option<String> {
         self.relay_url.clone()
     }
 
-
     #[napi]
     pub fn equal(&self, other: &EndpointAddr) -> bool {
         self == other
     }
-
 
     #[napi]
     pub fn to_string(&self) -> String {

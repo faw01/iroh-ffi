@@ -1,5 +1,3 @@
-
-
 use std::time::Duration;
 
 use iroh_services::{Client, ClientBuilder};
@@ -8,14 +6,11 @@ use crate::{Endpoint, IrohError};
 
 #[derive(derive_more::Debug, Default, uniffi::Record)]
 pub struct ServicesOptions {
-
-
     #[uniffi(default = None)]
     pub api_secret: Option<String>,
 
     #[uniffi(default = None)]
     pub api_secret_from_env: Option<bool>,
-
 
     #[uniffi(default = None)]
     pub ssh_key_pem: Option<String>,
@@ -23,14 +18,12 @@ pub struct ServicesOptions {
     #[uniffi(default = None)]
     pub name: Option<String>,
 
-
     #[uniffi(default = None)]
     pub metrics_interval_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct DiagnosticsSummary {
-
     pub endpoint_id: String,
 
     pub direct_addrs: Vec<String>,
@@ -74,7 +67,6 @@ pub struct ServicesClient {
 
 #[uniffi::export]
 impl ServicesClient {
-
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn create(endpoint: &Endpoint, options: ServicesOptions) -> Result<Self, IrohError> {
         let mut builder: ClientBuilder = Client::builder(endpoint.raw());
@@ -134,7 +126,6 @@ impl ServicesClient {
         Ok(ServicesClient { inner })
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn name(&self) -> Result<Option<String>, IrohError> {
         self.inner
@@ -143,7 +134,6 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn set_name(&self, name: String) -> Result<(), IrohError> {
         self.inner
@@ -151,7 +141,6 @@ impl ServicesClient {
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn ping(&self) -> Result<(), IrohError> {
@@ -162,8 +151,6 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn push_metrics(&self) -> Result<(), IrohError> {
         self.inner
@@ -171,8 +158,6 @@ impl ServicesClient {
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn submit_network_diagnostics(
@@ -192,10 +177,6 @@ impl ServicesClient {
 mod tests {
     use super::*;
     use crate::{Endpoint, EndpointOptions};
-
-
-
-
 
     const FAKE_API_SECRET: &str = "servicesaaqaobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqob75c4sdqwvay5nwj63yzvqc7iozsh66x53lcpcy5vyc5ledl2pwdaaa";
 

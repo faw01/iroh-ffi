@@ -1,5 +1,3 @@
-
-
 use std::{str::FromStr, sync::Arc};
 
 use crate::IrohError;
@@ -61,13 +59,10 @@ impl std::fmt::Display for RelayMap {
 
 #[uniffi::export]
 impl RelayMap {
-
     #[uniffi::constructor]
     pub fn empty() -> Self {
         Self(iroh::RelayMap::empty())
     }
-
-
 
     #[uniffi::constructor]
     pub fn from_urls(urls: Vec<String>) -> Result<Self, IrohError> {
@@ -76,7 +71,6 @@ impl RelayMap {
         Ok(Self(map))
     }
 
-
     pub fn insert(&self, config: RelayConfig) -> Result<(), IrohError> {
         let config: iroh::RelayConfig = config.try_into()?;
         let url = config.url.clone();
@@ -84,25 +78,20 @@ impl RelayMap {
         Ok(())
     }
 
-
-
     pub fn remove(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.remove(&url).is_some())
     }
-
 
     pub fn contains(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.contains(&url))
     }
 
-
     pub fn get(&self, url: String) -> Result<Option<RelayConfig>, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.get(&url).map(|c| (c.as_ref()).into()))
     }
-
 
     pub fn urls(&self) -> Vec<String> {
         self.0
@@ -112,11 +101,9 @@ impl RelayMap {
             .collect()
     }
 
-
     pub fn len(&self) -> u32 {
         self.0.len() as _
     }
-
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -148,30 +135,25 @@ impl std::fmt::Display for RelayMode {
 
 #[uniffi::export]
 impl RelayMode {
-
     #[uniffi::constructor]
     pub fn disabled() -> Self {
         Self(iroh::RelayMode::Disabled)
     }
-
 
     #[uniffi::constructor]
     pub fn default_mode() -> Self {
         Self(iroh::RelayMode::Default)
     }
 
-
     #[uniffi::constructor]
     pub fn staging() -> Self {
         Self(iroh::RelayMode::Staging)
     }
 
-
     #[uniffi::constructor]
     pub fn custom(map: &RelayMap) -> Self {
         Self(iroh::RelayMode::Custom(map.0.clone()))
     }
-
 
     #[uniffi::constructor]
     pub fn custom_from_urls(urls: Vec<String>) -> Result<Self, IrohError> {
@@ -183,7 +165,6 @@ impl RelayMode {
             .collect::<Result<Vec<_>, IrohError>>()?;
         Ok(Self(iroh::RelayMode::custom(urls)))
     }
-
 
     pub fn relay_map(&self) -> Arc<RelayMap> {
         Arc::new(self.0.relay_map().into())

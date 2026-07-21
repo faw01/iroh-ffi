@@ -9,7 +9,6 @@ use crate::Endpoint;
 #[derive(Debug, Default)]
 #[napi(object)]
 pub struct ServicesOptions {
-
     pub api_secret: Option<String>,
 
     pub api_secret_from_env: Option<bool>,
@@ -60,7 +59,6 @@ pub struct ServicesClient {
 
 #[napi]
 impl ServicesClient {
-
     #[napi(factory)]
     pub async fn create(endpoint: &Endpoint, options: ServicesOptions) -> Result<ServicesClient> {
         let mut builder: ClientBuilder = Client::builder(endpoint.raw());
@@ -114,7 +112,6 @@ impl ServicesClient {
         Ok(ServicesClient { inner })
     }
 
-
     #[napi]
     pub async fn name(&self) -> Result<Option<String>> {
         self.inner
@@ -123,7 +120,6 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-
     #[napi]
     pub async fn set_name(&self, name: String) -> Result<()> {
         self.inner
@@ -131,7 +127,6 @@ impl ServicesClient {
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
-
 
     #[napi]
     pub async fn ping(&self) -> Result<()> {
@@ -142,7 +137,6 @@ impl ServicesClient {
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
 
-
     #[napi]
     pub async fn push_metrics(&self) -> Result<()> {
         self.inner
@@ -150,7 +144,6 @@ impl ServicesClient {
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}").into())
     }
-
 
     #[napi]
     pub async fn submit_network_diagnostics(&self, send: bool) -> Result<DiagnosticsSummary> {

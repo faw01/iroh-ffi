@@ -1,5 +1,3 @@
-
-
 use std::sync::Arc;
 
 use iroh::Watcher;
@@ -41,7 +39,6 @@ impl WatchHandle {
 
 #[uniffi::export]
 impl WatchHandle {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn stop(&self) {
         self.task.lock().await.take();

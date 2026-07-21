@@ -47,12 +47,10 @@ impl From<iroh::RelayMap> for RelayMap {
 
 #[napi]
 impl RelayMap {
-
     #[napi(factory)]
     pub fn empty() -> Self {
         Self(iroh::RelayMap::empty())
     }
-
 
     #[napi(factory)]
     pub fn from_urls(urls: Vec<String>) -> Result<Self> {
@@ -60,7 +58,6 @@ impl RelayMap {
             .map_err(anyhow::Error::from)?;
         Ok(Self(map))
     }
-
 
     #[napi]
     pub fn insert(&self, config: RelayConfig) -> Result<()> {
@@ -70,13 +67,11 @@ impl RelayMap {
         Ok(())
     }
 
-
     #[napi]
     pub fn remove(&self, url: String) -> Result<bool> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.remove(&url).is_some())
     }
-
 
     #[napi]
     pub fn contains(&self, url: String) -> Result<bool> {
@@ -84,13 +79,11 @@ impl RelayMap {
         Ok(self.0.contains(&url))
     }
 
-
     #[napi]
     pub fn get(&self, url: String) -> Result<Option<RelayConfig>> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.0.get(&url).map(|c| (c.as_ref()).into()))
     }
-
 
     #[napi]
     pub fn urls(&self) -> Vec<String> {
@@ -101,18 +94,15 @@ impl RelayMap {
             .collect()
     }
 
-
     #[napi]
     pub fn len(&self) -> u32 {
         self.0.len() as _
     }
 
-
     #[napi]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-
 
     #[napi]
     pub fn to_string(&self) -> String {
@@ -138,30 +128,25 @@ impl From<iroh::RelayMode> for RelayMode {
 
 #[napi]
 impl RelayMode {
-
     #[napi(factory)]
     pub fn disabled() -> Self {
         Self(iroh::RelayMode::Disabled)
     }
-
 
     #[napi(factory)]
     pub fn default_mode() -> Self {
         Self(iroh::RelayMode::Default)
     }
 
-
     #[napi(factory)]
     pub fn staging() -> Self {
         Self(iroh::RelayMode::Staging)
     }
 
-
     #[napi(factory)]
     pub fn custom(map: &RelayMap) -> Self {
         Self(iroh::RelayMode::Custom(map.0.clone()))
     }
-
 
     #[napi(factory)]
     pub fn custom_from_urls(urls: Vec<String>) -> Result<Self> {
@@ -172,12 +157,10 @@ impl RelayMode {
         Ok(Self(iroh::RelayMode::custom(urls)))
     }
 
-
     #[napi]
     pub fn relay_map(&self) -> RelayMap {
         self.0.relay_map().into()
     }
-
 
     #[napi]
     pub fn to_string(&self) -> String {

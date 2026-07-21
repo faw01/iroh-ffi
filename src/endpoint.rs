@@ -44,29 +44,22 @@ impl EndpointBuilder {
 
 #[uniffi::export]
 impl EndpointBuilder {
-
-
-
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(Self::from_inner(iroh::endpoint::Builder::empty()))
     }
 
-
     pub fn apply_n0(&self) {
         self.map(|b| presets::N0.apply(b));
     }
-
 
     pub fn apply_minimal(&self) {
         self.map(|b| presets::Minimal.apply(b));
     }
 
-
     pub fn apply_n0_disable_relay(&self) {
         self.map(|b| presets::N0DisableRelay.apply(b));
     }
-
 
     pub fn secret_key(&self, bytes: Vec<u8>) -> Result<(), IrohError> {
         let key: [u8; 32] = AsRef::<[u8]>::as_ref(&bytes)
@@ -77,17 +70,14 @@ impl EndpointBuilder {
         Ok(())
     }
 
-
     pub fn alpns(&self, alpns: Vec<Vec<u8>>) {
         self.map(|b| b.alpns(alpns));
     }
-
 
     pub fn relay_mode(&self, mode: &RelayMode) {
         let mode = mode.0.clone();
         self.map(|b| b.relay_mode(mode));
     }
-
 
     pub fn bind_addr(&self, addr: String) -> Result<(), IrohError> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
@@ -96,12 +86,6 @@ impl EndpointBuilder {
         *self.inner.lock().unwrap() = Some(builder);
         Ok(())
     }
-
-
-
-
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn bind(&self) -> Result<Arc<Endpoint>, IrohError> {
@@ -154,12 +138,9 @@ pub fn preset_n0_disable_relay() -> Arc<dyn Preset> {
 
 #[derive(derive_more::Debug, Default, uniffi::Record)]
 pub struct EndpointOptions {
-
-
     #[debug(skip)]
     #[uniffi(default = None)]
     pub preset: Option<Arc<dyn Preset>>,
-
 
     #[uniffi(default = None)]
     pub bind_addr: Option<String>,
@@ -167,16 +148,11 @@ pub struct EndpointOptions {
     #[uniffi(default = None)]
     pub secret_key: Option<Vec<u8>>,
 
-
-
     #[uniffi(default = None)]
     pub alpns: Option<Vec<Vec<u8>>>,
 
-
     #[uniffi(default = None)]
     pub relay_mode: Option<Arc<RelayMode>>,
-
-
 
     #[uniffi(default = None)]
     pub protocols: Option<HashMap<Vec<u8>, Arc<dyn ProtocolCreator>>>,
@@ -218,7 +194,6 @@ impl iroh::protocol::ProtocolHandler for ProtocolWrapper {
 
 #[derive(Debug, uniffi::Record)]
 pub struct CounterStats {
-
     pub value: u32,
 
     pub description: String,
@@ -226,7 +201,6 @@ pub struct CounterStats {
 
 #[derive(Debug, uniffi::Record)]
 pub struct ConnectionStats {
-
     pub udp_tx_datagrams: i64,
 
     pub udp_tx_bytes: i64,
@@ -261,12 +235,8 @@ impl Endpoint {
 
 #[uniffi::export]
 impl Endpoint {
-
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn bind(options: EndpointOptions) -> Result<Self, IrohError> {
-
-
-
         let wrapper = Arc::new(EndpointBuilder::from_inner(iroh::endpoint::Builder::empty()));
         let preset = options.preset.unwrap_or_else(preset_n0);
         preset.apply(wrapper.clone());
@@ -306,16 +276,13 @@ impl Endpoint {
         })
     }
 
-
     pub fn id(&self) -> Arc<EndpointId> {
         Arc::new(self.inner.id().into())
     }
 
-
     pub fn addr(&self) -> Arc<EndpointAddr> {
         Arc::new(self.inner.addr().into())
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remote_addr(&self, id: &EndpointId) -> Option<Arc<EndpointAddr>> {
@@ -324,9 +291,6 @@ impl Endpoint {
         let addrs = info.into_addrs().map(|a| a.into_addr());
         Some(Arc::new(iroh::EndpointAddr::from_parts(id, addrs).into()))
     }
-
-
-
 
     pub fn stats(&self) -> HashMap<String, CounterStats> {
         use iroh_metrics::{MetricValue, MetricsGroupSet};
@@ -352,14 +316,12 @@ impl Endpoint {
             .collect()
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect(&self, addr: &EndpointAddr, alpn: &[u8]) -> Result<Connection, IrohError> {
         let addr: iroh::EndpointAddr = addr.clone().try_into()?;
         let conn = self.inner.connect(addr, alpn).await?;
         Ok(Connection(conn))
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn close(&self) -> Result<(), IrohError> {
@@ -371,22 +333,17 @@ impl Endpoint {
         Ok(())
     }
 
-
     pub fn is_closed(&self) -> bool {
         self.inner.is_closed()
     }
-
 
     pub fn secret_key(&self) -> Arc<SecretKey> {
         Arc::new(self.inner.secret_key().clone().into())
     }
 
-
     pub fn set_alpns(&self, alpns: Vec<Vec<u8>>) {
         self.inner.set_alpns(alpns);
     }
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn add_external_addr(&self, addr: String) -> Result<(), IrohError> {
@@ -395,14 +352,11 @@ impl Endpoint {
         Ok(())
     }
 
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remove_external_addr(&self, addr: String) -> Result<bool, IrohError> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_external_addr(&socket).await)
     }
-
 
     pub fn bound_sockets(&self) -> Vec<String> {
         self.inner
@@ -412,12 +366,10 @@ impl Endpoint {
             .collect()
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn online(&self) {
         self.inner.online().await;
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn insert_relay(&self, config: RelayConfig) -> Result<(), IrohError> {
@@ -427,30 +379,17 @@ impl Endpoint {
         Ok(())
     }
 
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remove_relay(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_relay(&url).await.is_some())
     }
 
-
-
-
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_next(&self) -> Option<Arc<Incoming>> {
         let incoming = self.inner.accept().await?;
         Some(Arc::new(Incoming::new(incoming)))
     }
-
-
-
-
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect_pending(
@@ -467,21 +406,13 @@ impl Endpoint {
         Ok(Connecting::new(connecting))
     }
 
-
-
-
-
     pub fn watch_addr(&self, callback: Arc<dyn AddrChangeCallback>) -> Arc<WatchHandle> {
         Arc::new(watch::spawn_watch_addr(self.inner.clone(), callback))
     }
 
-
-
     pub fn watch_home_relay(&self, callback: Arc<dyn HomeRelayCallback>) -> Arc<WatchHandle> {
         Arc::new(watch::spawn_home_relay_watch(self.inner.clone(), callback))
     }
-
-
 
     pub fn watch_network_change(
         &self,
@@ -505,11 +436,9 @@ impl From<endpoint::Connection> for Connection {
 
 #[uniffi::export]
 impl Connection {
-
     pub fn alpn(&self) -> Vec<u8> {
         self.0.alpn().to_vec()
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn open_uni(&self) -> Result<SendStream, IrohError> {
@@ -517,13 +446,11 @@ impl Connection {
         Ok(SendStream::new(s))
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_uni(&self) -> Result<RecvStream, IrohError> {
         let r = self.0.accept_uni().await?;
         Ok(RecvStream::new(r))
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn open_bi(&self) -> Result<BiStream, IrohError> {
@@ -534,7 +461,6 @@ impl Connection {
         })
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_bi(&self) -> Result<BiStream, IrohError> {
         let (s, r) = self.0.accept_bi().await?;
@@ -544,13 +470,11 @@ impl Connection {
         })
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_datagram(&self) -> Result<Vec<u8>, IrohError> {
         let res = self.0.read_datagram().await?;
         Ok(res.to_vec())
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn closed(&self) -> String {
@@ -558,13 +482,9 @@ impl Connection {
         err.to_string()
     }
 
-
     pub fn close_reason(&self) -> Option<String> {
         self.0.close_reason().map(|s| s.to_string())
     }
-
-
-
 
     pub fn close(&self, error_code: i64, reason: &[u8]) -> Result<(), IrohError> {
         let unsigned =
@@ -574,33 +494,26 @@ impl Connection {
         Ok(())
     }
 
-
     pub fn send_datagram(&self, data: Vec<u8>) -> Result<(), IrohError> {
         self.0.send_datagram(data.into())?;
         Ok(())
     }
 
-
     pub fn max_datagram_size(&self) -> Option<u64> {
         self.0.max_datagram_size().map(|s| s as _)
     }
-
 
     pub fn datagram_send_buffer_space(&self) -> u64 {
         self.0.datagram_send_buffer_space() as _
     }
 
-
     pub fn remote_id(&self) -> Arc<EndpointId> {
         Arc::new(self.0.remote_id().into())
     }
 
-
     pub fn stable_id(&self) -> u64 {
         self.0.stable_id() as _
     }
-
-
 
     pub fn rtt(&self) -> Option<u64> {
         self.0
@@ -609,7 +522,6 @@ impl Connection {
             .find(|p| p.is_selected())
             .map(|p| p.rtt().as_millis() as u64)
     }
-
 
     pub fn stats(&self) -> ConnectionStats {
         let s = self.0.stats();
@@ -623,36 +535,27 @@ impl Connection {
         }
     }
 
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn send_datagram_wait(&self, data: Vec<u8>) -> Result<(), IrohError> {
         self.0.send_datagram_wait(data.into()).await?;
         Ok(())
     }
 
-
     pub fn side(&self) -> Side {
         self.0.side().into()
     }
-
 
     pub fn paths(&self) -> Vec<PathSnapshot> {
         path::snapshot_paths(&self.0)
     }
 
-
-
     pub fn watch_paths(&self, callback: Arc<dyn PathChangeCallback>) -> Arc<WatchHandle> {
         Arc::new(path::spawn_paths_watch(self.0.clone(), callback))
     }
 
-
-
     pub fn watch_path_events(&self, callback: Arc<dyn PathEventCallback>) -> Arc<WatchHandle> {
         Arc::new(path::spawn_path_events_watch(self.0.clone(), callback))
     }
-
 
     pub fn set_max_concurrent_uni_streams(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
@@ -660,13 +563,11 @@ impl Connection {
         Ok(())
     }
 
-
     pub fn set_receive_window(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
         self.0.set_receive_window(n);
         Ok(())
     }
-
 
     pub fn set_max_concurrent_bi_streams(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
@@ -703,14 +604,12 @@ impl SendStream {
 
 #[uniffi::export]
 impl SendStream {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn write(&self, buf: &[u8]) -> Result<u64, IrohError> {
         let mut s = self.0.lock().await;
         let written = s.write(buf).await?;
         Ok(written as _)
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn write_all(&self, buf: &[u8]) -> Result<(), IrohError> {
@@ -719,14 +618,12 @@ impl SendStream {
         Ok(())
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn finish(&self) -> Result<(), IrohError> {
         let mut s = self.0.lock().await;
         s.finish()?;
         Ok(())
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn reset(&self, error_code: u64) -> Result<(), IrohError> {
@@ -775,7 +672,6 @@ impl RecvStream {
 
 #[uniffi::export]
 impl RecvStream {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read(&self, size_limit: u32) -> Result<Vec<u8>, IrohError> {
         let mut buf = vec![0u8; size_limit as _];
@@ -786,7 +682,6 @@ impl RecvStream {
         Ok(buf)
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_exact(&self, size: u32) -> Result<Vec<u8>, IrohError> {
         let mut buf = vec![0u8; size as _];
@@ -794,7 +689,6 @@ impl RecvStream {
         r.read_exact(&mut buf).await?;
         Ok(buf)
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_to_end(&self, size_limit: u32) -> Result<Vec<u8>, IrohError> {
@@ -809,13 +703,11 @@ impl RecvStream {
         r.id().to_string()
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn bytes_read(&self) -> Result<u64, IrohError> {
         let r = self.0.lock().await;
         Ok(r.bytes_read()?)
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn stop(&self, error_code: u64) -> Result<(), IrohError> {
@@ -836,7 +728,6 @@ impl RecvStream {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[derive(Debug)]
     struct CustomPreset;
@@ -900,16 +791,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_side_paths_compile() {
-
-
-
         let ep = Endpoint::bind(EndpointOptions {
             preset: Some(crate::preset_minimal()),
             ..Default::default()
         })
         .await
         .unwrap();
-
 
         let timeout = tokio::time::sleep(std::time::Duration::from_millis(10));
         tokio::pin!(timeout);
@@ -921,9 +808,6 @@ mod tests {
     }
 
     const TEST_ALPN: &[u8] = b"iroh-ffi/test/0";
-
-
-
 
     #[tokio::test]
     async fn test_connect_echo_roundtrip() {
@@ -953,7 +837,6 @@ mod tests {
                 let msg = recv.read_to_end(64).await.unwrap();
                 send.write_all(&msg).await.unwrap();
                 send.finish().await.unwrap();
-
 
                 let dg = conn.read_datagram().await.unwrap();
                 conn.send_datagram(dg).unwrap();

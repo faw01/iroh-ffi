@@ -31,24 +31,20 @@ impl EndpointBuilder {
 
 #[napi]
 impl EndpointBuilder {
-
     #[napi]
     pub fn apply_n0(&self) {
         self.map(|b| presets::N0.apply(b));
     }
-
 
     #[napi]
     pub fn apply_minimal(&self) {
         self.map(|b| presets::Minimal.apply(b));
     }
 
-
     #[napi]
     pub fn apply_n0_disable_relay(&self) {
         self.map(|b| presets::N0DisableRelay.apply(b));
     }
-
 
     #[napi]
     pub fn secret_key(&self, bytes: Vec<u8>) -> Result<()> {
@@ -59,12 +55,10 @@ impl EndpointBuilder {
         Ok(())
     }
 
-
     #[napi]
     pub fn alpns(&self, alpns: Vec<Vec<u8>>) {
         self.map(|b| b.alpns(alpns));
     }
-
 
     #[napi]
     pub fn relay_mode(&self, mode: &RelayMode) {
@@ -72,12 +66,10 @@ impl EndpointBuilder {
         self.map(|b| b.relay_mode(mode));
     }
 
-
     #[napi]
     pub fn proxy_from_env(&self) {
         self.map(|b| b.proxy_from_env());
     }
-
 
     #[napi]
     pub fn proxy_url(&self, url: String) -> Result<()> {
@@ -85,13 +77,6 @@ impl EndpointBuilder {
         self.map(|b| b.proxy_url(url));
         Ok(())
     }
-
-
-
-
-
-
-
 
     #[napi]
     pub fn ca_extra_roots_pem(&self, pem: String) -> Result<()> {
@@ -108,7 +93,6 @@ impl EndpointBuilder {
         Ok(())
     }
 
-
     #[napi]
     pub fn bind_addr(&self, addr: String) -> Result<()> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
@@ -117,7 +101,6 @@ impl EndpointBuilder {
         *guard = Some(b.bind_addr(socket).map_err(anyhow::Error::from)?);
         Ok(())
     }
-
 
     #[napi]
     pub async fn bind(&self) -> Result<Endpoint> {
@@ -166,7 +149,6 @@ impl From<iroh::endpoint::Side> for Side {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct IncomingAddr {
-
     pub kind: String,
 
     pub addr: Option<String>,
@@ -210,7 +192,6 @@ impl From<iroh::endpoint::IncomingAddr> for IncomingAddr {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct IncomingLocalAddr {
-
     pub kind: String,
     pub addr: Option<String>,
     pub description: Option<String>,
@@ -282,13 +263,10 @@ impl Endpoint {
 
 #[napi]
 impl Endpoint {
-
     #[napi]
     pub fn builder() -> EndpointBuilder {
         EndpointBuilder::new(iroh::endpoint::Builder::empty())
     }
-
-
 
     #[napi(factory)]
     pub async fn bind(
@@ -315,18 +293,15 @@ impl Endpoint {
         wrapper.bind().await
     }
 
-
     #[napi]
     pub fn id(&self) -> crate::EndpointId {
         self.inner.id().into()
     }
 
-
     #[napi]
     pub fn addr(&self) -> EndpointAddr {
         self.inner.addr().into()
     }
-
 
     #[napi]
     pub async fn remote_addr(&self, id: &crate::EndpointId) -> Result<Option<EndpointAddr>> {
@@ -339,7 +314,6 @@ impl Endpoint {
         let addrs = info.into_addrs().map(|a| a.into_addr());
         Ok(Some(iroh::EndpointAddr::from_parts(id, addrs).into()))
     }
-
 
     #[napi]
     pub fn stats(&self) -> std::collections::HashMap<String, CounterStats> {
@@ -365,18 +339,15 @@ impl Endpoint {
             .collect()
     }
 
-
     #[napi]
     pub fn secret_key(&self) -> SecretKey {
         self.inner.secret_key().clone().into()
     }
 
-
     #[napi]
     pub fn set_alpns(&self, alpns: Vec<Vec<u8>>) {
         self.inner.set_alpns(alpns);
     }
-
 
     #[napi]
     pub async fn add_external_addr(&self, addr: String) -> Result<()> {
@@ -385,13 +356,11 @@ impl Endpoint {
         Ok(())
     }
 
-
     #[napi]
     pub async fn remove_external_addr(&self, addr: String) -> Result<bool> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_external_addr(&socket).await)
     }
-
 
     #[napi]
     pub fn bound_sockets(&self) -> Vec<String> {
@@ -402,12 +371,10 @@ impl Endpoint {
             .collect()
     }
 
-
     #[napi]
     pub async fn online(&self) {
         self.inner.online().await;
     }
-
 
     #[napi]
     pub async fn insert_relay(&self, config: crate::RelayConfig) -> Result<()> {
@@ -417,13 +384,11 @@ impl Endpoint {
         Ok(())
     }
 
-
     #[napi]
     pub async fn remove_relay(&self, url: String) -> Result<bool> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_relay(&url).await.is_some())
     }
-
 
     #[napi]
     pub async fn connect(&self, addr: &EndpointAddr, alpn: Vec<u8>) -> Result<Connection> {
@@ -436,7 +401,6 @@ impl Endpoint {
         Ok(Connection(Arc::new(conn)))
     }
 
-
     #[napi]
     pub async fn connect_pending(&self, addr: &EndpointAddr, alpn: Vec<u8>) -> Result<Connecting> {
         let addr: iroh::EndpointAddr = addr.try_into()?;
@@ -448,37 +412,31 @@ impl Endpoint {
         Ok(Connecting(Mutex::new(Some(connecting))))
     }
 
-
     #[napi]
     pub async fn accept_next(&self) -> Option<Incoming> {
         let inner = self.inner.accept().await?;
         Some(Incoming(Mutex::new(Some(inner))))
     }
 
-
     #[napi(ts_args_type = "callback: (addr: EndpointAddr) => void")]
     pub fn watch_addr(&self, callback: ThreadsafeFunction<EndpointAddr>) -> WatchHandle {
         watch::spawn_watch_addr(self.inner.clone(), callback)
     }
-
 
     #[napi(ts_args_type = "callback: (relayUrls: Array<string>) => void")]
     pub fn watch_home_relay(&self, callback: ThreadsafeFunction<Vec<String>>) -> WatchHandle {
         watch::spawn_home_relay_watch(self.inner.clone(), callback)
     }
 
-
     #[napi(ts_args_type = "callback: () => void")]
     pub fn watch_network_change(&self, callback: ThreadsafeFunction<()>) -> WatchHandle {
         watch::spawn_network_change_watch(self.inner.clone(), callback)
     }
 
-
     #[napi]
     pub async fn close(&self) {
         self.inner.close().await;
     }
-
 
     #[napi]
     pub fn is_closed(&self) -> bool {

@@ -27,7 +27,6 @@ impl std::fmt::Display for EndpointAddr {
 
 #[uniffi::export]
 impl EndpointAddr {
-
     #[uniffi::constructor]
     pub fn new(id: &EndpointId, relay_url: Option<String>, addresses: Vec<String>) -> Self {
         Self {
@@ -37,16 +36,13 @@ impl EndpointAddr {
         }
     }
 
-
     pub fn id(&self) -> Arc<EndpointId> {
         self.id.clone()
     }
 
-
     pub fn direct_addresses(&self) -> Vec<String> {
         self.addresses.clone()
     }
-
 
     pub fn relay_url(&self) -> Option<String> {
         self.relay_url.clone()

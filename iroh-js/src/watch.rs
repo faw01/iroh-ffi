@@ -20,7 +20,6 @@ impl WatchHandle {
 
 #[napi]
 impl WatchHandle {
-
     #[napi]
     pub async fn stop(&self) {
         self.task.lock().await.take();

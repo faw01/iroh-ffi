@@ -9,10 +9,7 @@ fn build_pc() {
     let target_path = out_path.join("../../..");
     let target_triple = env::var("TARGET").unwrap();
 
-
     let libs_priv = if target_triple.contains("apple") || target_triple.contains("darwin") {
-
-
         "-framework SystemConfiguration"
     } else {
         ""

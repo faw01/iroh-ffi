@@ -35,25 +35,21 @@ impl EndpointId {
 
 #[napi]
 impl EndpointId {
-
     #[napi]
     pub fn equals(&self, other: &EndpointId) -> bool {
         *self == *other
     }
-
 
     #[napi]
     pub fn to_bytes(&self) -> Vec<u8> {
         self.key.to_vec()
     }
 
-
     #[napi(factory)]
     pub fn from_string(s: String) -> Result<Self> {
         let key = iroh::EndpointId::from_str(&s).map_err(anyhow::Error::from)?;
         Ok(key.into())
     }
-
 
     #[napi(factory)]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
@@ -64,18 +60,15 @@ impl EndpointId {
         Ok(key.into())
     }
 
-
     #[napi]
     pub fn fmt_short(&self) -> String {
         iroh::EndpointId::from(self).fmt_short().to_string()
     }
 
-
     #[napi]
     pub fn to_string(&self) -> String {
         iroh::EndpointId::from(self).to_string()
     }
-
 
     #[napi]
     pub fn verify(&self, message: Vec<u8>, signature: &Signature) -> Result<()> {
@@ -103,12 +96,10 @@ impl From<iroh::SecretKey> for SecretKey {
 
 #[napi]
 impl SecretKey {
-
     #[napi(factory)]
     pub fn generate() -> Self {
         SecretKey(iroh::SecretKey::generate())
     }
-
 
     #[napi(factory)]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
@@ -118,18 +109,15 @@ impl SecretKey {
         Ok(SecretKey(iroh::SecretKey::from_bytes(&bytes)))
     }
 
-
     #[napi]
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.to_bytes().to_vec()
     }
 
-
     #[napi]
     pub fn public(&self) -> EndpointId {
         self.0.public().into()
     }
-
 
     #[napi]
     pub fn sign(&self, message: Vec<u8>) -> Signature {
@@ -143,7 +131,6 @@ pub struct Signature(pub(crate) iroh_base::Signature);
 
 #[napi]
 impl Signature {
-
     #[napi(factory)]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
         let bytes: [u8; 64] = bytes
@@ -152,12 +139,10 @@ impl Signature {
         Ok(Signature(iroh_base::Signature::from_bytes(&bytes)))
     }
 
-
     #[napi]
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.to_bytes().to_vec()
     }
-
 
     #[napi]
     pub fn to_string(&self) -> String {

@@ -1,5 +1,3 @@
-
-
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
@@ -8,7 +6,6 @@ use crate::{Connection, EndpointId, IrohError};
 
 #[derive(Debug, Clone, Copy, uniffi::Enum)]
 pub enum Side {
-
     Client,
 
     Server,
@@ -25,15 +22,18 @@ impl From<iroh::endpoint::Side> for Side {
 
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum IncomingAddr {
-
-    Ip { addr: String },
+    Ip {
+        addr: String,
+    },
 
     Relay {
         url: String,
         endpoint_id: Arc<EndpointId>,
     },
 
-    Custom { description: String },
+    Custom {
+        description: String,
+    },
 }
 
 impl From<iroh::endpoint::IncomingAddr> for IncomingAddr {
@@ -58,7 +58,6 @@ impl From<iroh::endpoint::IncomingAddr> for IncomingAddr {
 
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum IncomingLocalAddr {
-
     Ip { addr: Option<String> },
 
     Relay { url: String },
@@ -94,7 +93,6 @@ impl Incoming {
 
 #[uniffi::export]
 impl Incoming {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept(&self) -> Result<Accepting, IrohError> {
         let inner = self
@@ -107,7 +105,6 @@ impl Incoming {
         Ok(Accepting::new(accepting))
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn refuse(&self) -> Result<(), IrohError> {
         let inner = self
@@ -119,8 +116,6 @@ impl Incoming {
         inner.refuse();
         Ok(())
     }
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn retry(&self) -> Result<(), IrohError> {
@@ -135,7 +130,6 @@ impl Incoming {
             .map_err(|e| anyhow::anyhow!("retry failed: {e:?}").into())
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn ignore(&self) -> Result<(), IrohError> {
         let inner = self
@@ -148,7 +142,6 @@ impl Incoming {
         Ok(())
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn local_addr(&self) -> Result<IncomingLocalAddr, IrohError> {
         let guard = self.0.lock().await;
@@ -158,7 +151,6 @@ impl Incoming {
         Ok(inner.local_addr().into())
     }
 
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remote_addr(&self) -> Result<IncomingAddr, IrohError> {
         let guard = self.0.lock().await;
@@ -167,7 +159,6 @@ impl Incoming {
             .ok_or_else(|| anyhow::anyhow!("Incoming has already been consumed"))?;
         Ok(inner.remote_addr().into())
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remote_addr_validated(&self) -> Result<bool, IrohError> {
@@ -190,7 +181,6 @@ impl Accepting {
 
 #[uniffi::export]
 impl Accepting {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect(&self) -> Result<Connection, IrohError> {
         let inner = self
@@ -202,8 +192,6 @@ impl Accepting {
         let conn = inner.await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
         Ok(conn.into())
     }
-
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn alpn(&self) -> Result<Vec<u8>, IrohError> {
@@ -226,7 +214,6 @@ impl Connecting {
 
 #[uniffi::export]
 impl Connecting {
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect(&self) -> Result<Connection, IrohError> {
         let inner = self
@@ -239,8 +226,6 @@ impl Connecting {
         Ok(conn.into())
     }
 
-
-
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn alpn(&self) -> Result<Vec<u8>, IrohError> {
         let mut guard = self.0.lock().await;
@@ -249,7 +234,6 @@ impl Connecting {
             .ok_or_else(|| anyhow::anyhow!("Connecting has already been consumed"))?;
         Ok(inner.alpn().await?)
     }
-
 
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remote_id(&self) -> Result<Arc<EndpointId>, IrohError> {

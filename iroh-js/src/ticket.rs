@@ -16,13 +16,11 @@ impl From<iroh_tickets::endpoint::EndpointTicket> for EndpointTicket {
 
 #[napi]
 impl EndpointTicket {
-
     #[napi(factory)]
     pub fn from_addr(addr: &EndpointAddr) -> Result<Self> {
         let inner: iroh::EndpointAddr = addr.try_into()?;
         Ok(iroh_tickets::endpoint::EndpointTicket::new(inner).into())
     }
-
 
     #[napi(factory)]
     pub fn from_string(s: String) -> Result<Self> {
@@ -31,12 +29,10 @@ impl EndpointTicket {
         Ok(EndpointTicket(ticket))
     }
 
-
     #[napi]
     pub fn endpoint_addr(&self) -> EndpointAddr {
         self.0.endpoint_addr().clone().into()
     }
-
 
     #[napi]
     pub fn to_string(&self) -> String {

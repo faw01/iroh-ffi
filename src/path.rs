@@ -1,5 +1,3 @@
-
-
 use std::sync::Arc;
 
 use iroh::endpoint::LocalTransportAddr;
@@ -10,12 +8,9 @@ use crate::{CallbackError, WatchHandle};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PathSnapshot {
-
-
     pub id: String,
 
     pub is_selected: bool,
-
 
     pub remote_addr: String,
 
@@ -30,7 +25,6 @@ pub struct PathSnapshot {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PathStatsRecord {
-
     pub rtt_ms: u64,
 
     pub udp_tx_datagrams: u64,
@@ -89,7 +83,6 @@ fn local_transport_addr_to_string(addr: &LocalTransportAddr) -> String {
 
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum PathEvent {
-
     Opened {
         id: String,
         remote_addr: String,
@@ -109,7 +102,9 @@ pub enum PathEvent {
         local_addr: String,
     },
 
-    Lagged { missed: u64 },
+    Lagged {
+        missed: u64,
+    },
 }
 
 impl From<iroh::endpoint::PathEvent> for PathEvent {

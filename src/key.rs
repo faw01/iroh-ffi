@@ -30,18 +30,15 @@ impl From<&EndpointId> for iroh::EndpointId {
 
 #[uniffi::export]
 impl EndpointId {
-
     pub fn to_bytes(&self) -> Vec<u8> {
         self.key.to_vec()
     }
-
 
     #[uniffi::constructor]
     pub fn from_string(s: String) -> Result<Self, IrohError> {
         let key = iroh::EndpointId::from_str(&s)?;
         Ok(key.into())
     }
-
 
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, IrohError> {
@@ -53,11 +50,9 @@ impl EndpointId {
         Ok(key.into())
     }
 
-
     pub fn fmt_short(&self) -> String {
         iroh::EndpointId::from(self).fmt_short().to_string()
     }
-
 
     pub fn verify(&self, message: &[u8], signature: &Signature) -> Result<(), IrohError> {
         iroh::EndpointId::from(self)
@@ -77,12 +72,10 @@ impl From<iroh::SecretKey> for SecretKey {
 
 #[uniffi::export]
 impl SecretKey {
-
     #[uniffi::constructor]
     pub fn generate() -> Self {
         SecretKey(iroh::SecretKey::generate())
     }
-
 
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, IrohError> {
@@ -92,16 +85,13 @@ impl SecretKey {
         Ok(SecretKey(iroh::SecretKey::from_bytes(&bytes)))
     }
 
-
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.to_bytes().to_vec()
     }
 
-
     pub fn public(&self) -> Arc<EndpointId> {
         Arc::new(self.0.public().into())
     }
-
 
     pub fn sign(&self, message: &[u8]) -> Arc<Signature> {
         Arc::new(Signature(self.0.sign(message)))
@@ -123,7 +113,6 @@ impl std::fmt::Display for Signature {
 
 #[uniffi::export]
 impl Signature {
-
     #[uniffi::constructor]
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, IrohError> {
         let bytes: [u8; 64] = bytes
@@ -131,7 +120,6 @@ impl Signature {
             .map_err(|_| anyhow::anyhow!("Signature requires exactly 64 bytes"))?;
         Ok(Signature(iroh_base::Signature::from_bytes(&bytes)))
     }
-
 
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.to_bytes().to_vec()

@@ -1,5 +1,3 @@
-
-
 use std::sync::Once;
 
 static INIT: Once = Once::new();
@@ -20,7 +18,6 @@ pub extern "system" fn Java_computer_iroh_IrohAndroid_installAndroidContext<'loc
                     global_ref.as_obj().as_raw() as *mut std::ffi::c_void,
                 );
             }
-
 
             std::mem::forget(global_ref);
             Ok(())

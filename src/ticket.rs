@@ -22,23 +22,17 @@ impl std::fmt::Display for EndpointTicket {
 
 #[uniffi::export]
 impl EndpointTicket {
-
-
-
-
     #[uniffi::constructor]
     pub fn from_addr(addr: &EndpointAddr) -> Result<Self, IrohError> {
         let inner: iroh::EndpointAddr = addr.clone().try_into()?;
         Ok(iroh_tickets::endpoint::EndpointTicket::new(inner).into())
     }
 
-
     #[uniffi::constructor]
     pub fn from_string(str: String) -> Result<Self, IrohError> {
         let ticket = iroh_tickets::endpoint::EndpointTicket::decode_string(&str)?;
         Ok(EndpointTicket(ticket))
     }
-
 
     pub fn endpoint_addr(&self) -> Arc<EndpointAddr> {
         let addr = self.0.endpoint_addr().clone();
