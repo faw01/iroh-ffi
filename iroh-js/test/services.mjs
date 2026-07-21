@@ -4,9 +4,6 @@ import assert from 'node:assert'
 import pkg from '../index.js'
 const { Endpoint, ServicesClient, presetMinimal } = pkg
 
-// Well-formed (but fake) API secret — the remote does not exist, but the
-// client connects lazily so construction still succeeds. Validates the
-// options -> builder -> client plumbing without network.
 const FAKE_API_SECRET =
   'servicesaaqaobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqob' +
   '75c4sdqwvay5nwj63yzvqc7iozsh66x53lcpcy5vyc5ledl2pwdaaa'

@@ -20,7 +20,6 @@ pub use self::{
 
 uniffi::setup_scaffolding!();
 
-/// The logging level. See the rust (log crate)[https://docs.rs/log] for more information.
 #[derive(Debug, uniffi::Enum)]
 pub enum LogLevel {
     Trace,
@@ -44,7 +43,6 @@ impl From<LogLevel> for LevelFilter {
     }
 }
 
-/// Set the logging level.
 #[uniffi::export]
 pub fn set_log_level(level: LogLevel) {
     use tracing_subscriber::{fmt, prelude::*, reload};

@@ -4,10 +4,6 @@ use iroh_base::{RelayUrl, TransportAddr};
 
 use crate::{EndpointId, IrohError};
 
-/// An endpoint's id together with the network-level addresses where it can be reached.
-///
-/// Mirrors `iroh::EndpointAddr` — exposes a flat view over the underlying set of
-/// `TransportAddr`s (one relay URL plus a list of IP/port pairs).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Object)]
 #[uniffi::export(Display, Eq, Hash)]
 pub struct EndpointAddr {
@@ -31,7 +27,6 @@ impl std::fmt::Display for EndpointAddr {
 
 #[uniffi::export]
 impl EndpointAddr {
-    /// Create a new [`EndpointAddr`].
     #[uniffi::constructor]
     pub fn new(id: &EndpointId, relay_url: Option<String>, addresses: Vec<String>) -> Self {
         Self {
@@ -41,17 +36,14 @@ impl EndpointAddr {
         }
     }
 
-    /// The endpoint id.
     pub fn id(&self) -> Arc<EndpointId> {
         self.id.clone()
     }
 
-    /// The direct (IP/port) addresses of this peer.
     pub fn direct_addresses(&self) -> Vec<String> {
         self.addresses.clone()
     }
 
-    /// The home relay URL for this peer, if known.
     pub fn relay_url(&self) -> Option<String> {
         self.relay_url.clone()
     }

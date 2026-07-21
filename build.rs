@@ -9,10 +9,7 @@ fn build_pc() {
     let target_path = out_path.join("../../..");
     let target_triple = env::var("TARGET").unwrap();
 
-    // macOS or iOS
     let libs_priv = if target_triple.contains("apple") || target_triple.contains("darwin") {
-        // TODO: verify all these are needed
-        // "-framework SystemConfiguration -framework Security -framework Foundation"
         "-framework SystemConfiguration"
     } else {
         ""

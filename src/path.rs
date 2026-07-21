@@ -1,9 +1,3 @@
-//! Multipath snapshots and event types.
-//!
-//! Mirrors the path-watcher surface from `iroh::endpoint::Connection::paths()`
-//! and its associated streams. Paths are exposed as owned snapshots so they can
-//! cross the FFI boundary without lifetime issues.
-
 use std::sync::Arc;
 
 use iroh::endpoint::LocalTransportAddr;
@@ -12,49 +6,43 @@ use n0_future::{StreamExt, task::AbortOnDropHandle};
 
 use crate::{CallbackError, WatchHandle};
 
-/// A flat snapshot of an open path's state.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PathSnapshot {
-    /// Opaque path identifier rendered as a string (upstream `PathId` is a u32
-    /// wrapper but exposes no public accessor).
     pub id: String,
-    /// True if this path is currently selected for application data.
+
     pub is_selected: bool,
-    /// The remote transport address as a string. For IP paths this is
-    /// `ip:port`; for relay paths this is the relay URL.
+
     pub remote_addr: String,
-    /// True if this is a direct IP path.
+
     pub is_ip: bool,
-    /// True if this is a relay path.
+
     pub is_relay: bool,
-    /// RTT estimate in milliseconds (sampled from the live QUIC state).
+
     pub rtt_ms: u64,
-    /// Flat headline statistics for this path.
+
     pub stats: PathStatsRecord,
 }
 
-/// Flattened headline numbers from `noq::PathStats`.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PathStatsRecord {
-    /// RTT estimate (ms).
     pub rtt_ms: u64,
-    /// UDP datagrams sent on this path.
+
     pub udp_tx_datagrams: u64,
-    /// UDP bytes sent on this path.
+
     pub udp_tx_bytes: u64,
-    /// UDP datagrams received on this path.
+
     pub udp_rx_datagrams: u64,
-    /// UDP bytes received on this path.
+
     pub udp_rx_bytes: u64,
-    /// Current congestion window.
+
     pub cwnd: u64,
-    /// Congestion events on this path.
+
     pub congestion_events: u64,
-    /// Packets considered lost on this path.
+
     pub lost_packets: u64,
-    /// Bytes considered lost on this path.
+
     pub lost_bytes: u64,
-    /// Largest UDP payload this path currently supports.
+
     pub current_mtu: u32,
 }
 
@@ -93,30 +81,30 @@ fn local_transport_addr_to_string(addr: &LocalTransportAddr) -> String {
     }
 }
 
-/// An event from `Connection::path_events`.
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum PathEvent {
-    /// A new network path was opened.
     Opened {
         id: String,
         remote_addr: String,
         local_addr: String,
     },
-    /// A network path was closed.
+
     Closed {
         id: String,
         remote_addr: String,
         local_addr: String,
         last_stats: PathStatsRecord,
     },
-    /// This path was selected for transmission of application data.
+
     Selected {
         id: String,
         remote_addr: String,
         local_addr: String,
     },
-    /// Events were dropped before the subscriber received them.
-    Lagged { missed: u64 },
+
+    Lagged {
+        missed: u64,
+    },
 }
 
 impl From<iroh::endpoint::PathEvent> for PathEvent {
@@ -160,16 +148,12 @@ impl From<iroh::endpoint::PathEvent> for PathEvent {
     }
 }
 
-/// Callback for `Connection::watch_paths` — fires whenever the open-paths
-/// snapshot changes (path opens/closes/selection changes).
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait PathChangeCallback: Send + Sync + 'static {
     async fn on_change(&self, paths: Vec<PathSnapshot>) -> Result<(), CallbackError>;
 }
 
-/// Callback for `Connection::watch_path_events` — fires for each individual
-/// path event.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait PathEventCallback: Send + Sync + 'static {
