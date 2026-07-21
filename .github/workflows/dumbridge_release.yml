@@ -1,18 +1,3 @@
-# Build + publish the `dumbridge-iroh` fork of @number0/iroh for all 11
-# upstream napi targets. Adapted from ci_js.yml with three changes:
-#   - self-hosted runners -> GitHub-hosted (ubuntu-latest / ubuntu-24.04-arm /
-#     macos-latest / windows-latest / windows-11-arm; all free for public repos)
-#   - linux-gnu targets build with --use-napi-cross so the glibc floor is 2.17
-#     instead of the runner's (ubuntu-24.04 = 2.39, too new for older distros)
-#   - publish auths with an npm automation token (secret NPM_TOKEN) instead of
-#     per-package trusted publishing: the 11 dumbridge-iroh-<triple> names
-#     don't exist on npm yet, and trusted publishing can't be configured for
-#     unpublished names.
-#
-# Runs on the `dumbridge` branch only. Trigger:
-#   validation (no publish):  gh workflow run dumbridge_release.yml --ref dumbridge
-#   publish:                  gh workflow run dumbridge_release.yml --ref dumbridge -f publish=true
-#                             (or push a dumbridge-v* tag on the branch)
 name: dumbridge release
 
 env:
@@ -45,10 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Guard against aws-lc-sys
-        # iroh's default TLS backend is ring, which cross-compiles cleanly on
-        # every target below. aws-lc-sys (cmake + NASM + per-target assembler)
-        # does not. If a future upstream re-sync flips the default, fail here
-        # instead of deep inside a zig cross-compile.
         run: '! grep -q ''name = "aws-lc-sys"'' Cargo.lock'
       - name: Guard package identity
         working-directory: ./iroh-js
@@ -86,18 +67,10 @@ jobs:
             probe: native
           - host: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            # Upstream builds this natively on an old-glibc self-hosted box;
-            # hosted ubuntu-24.04 would stamp a glibc 2.39 floor. napi-cross
-            # pins 2.17, same as the other gnu targets.
             build: yarn build --target x86_64-unknown-linux-gnu --use-napi-cross
             probe: native
           - host: ubuntu-latest
             target: aarch64-unknown-linux-gnu
-            # Neither upstream recipe survives a hosted runner: distro
-            # aarch64-linux-gnu-gcc links against ubuntu-24.04's glibc
-            # (2.34 floor), and napi-cross's gcc is too old to assemble
-            # ring's ARMv8 asm (#error "__ARM_ARCH"). Reuse the proven
-            # musl zig shim with an explicit glibc 2.17 pin instead.
             setup: |
               pip3 install ziglang
             build: |-
@@ -210,9 +183,6 @@ jobs:
           ANDROID_NDK_LATEST_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
       - name: Assert glibc floor
-        # napi-cross pins glibc 2.17; a symbol above that means the cross
-        # toolchain was silently bypassed and the artifact won't load on
-        # older distros that stock @number0/iroh supports.
         if: ${{ contains(matrix.settings.target, 'linux') && contains(matrix.settings.target, 'gnu') }}
         run: |
           strings iroh.*.node | grep -oE 'GLIBC_2\.[0-9]+' | sort -u
@@ -229,10 +199,6 @@ jobs:
           path: iroh-js/${{ env.APP_NAME }}.*.node
           if-no-files-found: error
 
-  # Cross-built artifacts probed on real hardware of the target arch. The
-  # probe is dependency-free (plain `node test/dumbridge-probe.mjs`), so no
-  # yarn install is needed here. armv7 + android stay build-only, same as
-  # upstream (no Bun runtime exists there, so dumbridge cannot run anyway).
   test:
     name: probe - ${{ matrix.settings.target }}
     needs: build
@@ -299,9 +265,6 @@ jobs:
       - name: Move artifacts
         run: yarn artifacts
       - name: Assert all 11 artifacts staged
-        # `napi pre-publish` only WARNS on a missing artifact but still lists
-        # every target in optionalDependencies — which would ship a manifest
-        # pointing at packages that were never published. Hard-fail instead.
         run: |
           count=$(find npm -name 'iroh.*.node' | wc -l)
           find npm -name 'iroh.*.node'
@@ -314,12 +277,6 @@ jobs:
           tar -tzf dumbridge-iroh-*.tgz | head -30
           echo "validation run only — skipping npm publish (dispatch with -f publish=true, or push a dumbridge-v* tag)"
       - name: Publish
-        # prepublishOnly runs `napi pre-publish -t npm --no-gh-release`, which
-        # publishes the 11 dumbridge-iroh-<triple> packages from npm/ and
-        # rewrites optionalDependencies before the main package is published.
-        # Stable versions publish under the default `latest` dist-tag; the
-        # earlier 1.0.0-proxy.* prereleases stayed on `proxy` because npm
-        # 11.5+ refuses prerelease versions on `latest`.
         if: ${{ github.event_name == 'push' || inputs.publish }}
         run: npm publish --access public
         env:

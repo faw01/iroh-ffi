@@ -12,6 +12,13 @@ use crate::{
     PathSnapshot, RelayConfig, RelayMode, SecretKey, Side, WatchHandle, path, watch,
 };
 
+/// A mutable handle to an endpoint builder, handed to [`Preset::apply`].
+///
+/// Mirrors the chainable surface of `iroh::endpoint::Builder` that a preset
+/// cares about. The three `apply_*` methods replay the corresponding upstream
+/// `iroh::endpoint::presets` impl (which, importantly, install the crypto
+/// provider) — a custom preset will almost always call one of them as a
+/// baseline before layering its own configuration.
 #[derive(uniffi::Object)]
 pub struct EndpointBuilder {
     inner: std::sync::Mutex<Option<iroh::endpoint::Builder>>,
@@ -44,23 +51,30 @@ impl EndpointBuilder {
 
 #[uniffi::export]
 impl EndpointBuilder {
+    /// Create a fresh empty endpoint builder. Apply a preset (`apply_n0`,
+    /// `apply_minimal`, `apply_n0_disable_relay`) before [`bind`](Self::bind);
+    /// the preset installs the crypto provider, without one `bind` will error.
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(Self::from_inner(iroh::endpoint::Builder::empty()))
     }
 
+    /// Replay the n0 production preset (relays + discovery + crypto provider).
     pub fn apply_n0(&self) {
         self.map(|b| presets::N0.apply(b));
     }
 
+    /// Replay the minimal preset (crypto provider only, no external deps).
     pub fn apply_minimal(&self) {
         self.map(|b| presets::Minimal.apply(b));
     }
 
+    /// Replay the n0 preset with relays disabled.
     pub fn apply_n0_disable_relay(&self) {
         self.map(|b| presets::N0DisableRelay.apply(b));
     }
 
+    /// Set the endpoint secret key (32 bytes).
     pub fn secret_key(&self, bytes: Vec<u8>) -> Result<(), IrohError> {
         let key: [u8; 32] = AsRef::<[u8]>::as_ref(&bytes)
             .try_into()
@@ -70,15 +84,18 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Set the advertised ALPNs.
     pub fn alpns(&self, alpns: Vec<Vec<u8>>) {
         self.map(|b| b.alpns(alpns));
     }
 
+    /// Set the relay mode.
     pub fn relay_mode(&self, mode: &RelayMode) {
         let mode = mode.0.clone();
         self.map(|b| b.relay_mode(mode));
     }
 
+    /// Set the address the endpoint binds to (`host:port`).
     pub fn bind_addr(&self, addr: String) -> Result<(), IrohError> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
         let builder = self.take_inner()?;
@@ -87,6 +104,12 @@ impl EndpointBuilder {
         Ok(())
     }
 
+    /// Consume the builder and bind a new [`Endpoint`].
+    ///
+    /// The returned `Endpoint` has no protocol handlers — use
+    /// [`Endpoint::bind`] with [`EndpointOptions::protocols`] to attach them.
+    /// The builder is single-use; a second `bind` returns
+    /// `EndpointBuilder already consumed`.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn bind(&self) -> Result<Arc<Endpoint>, IrohError> {
         let builder = self.take_inner()?;
@@ -95,6 +118,15 @@ impl EndpointBuilder {
     }
 }
 
+/// Configures a freshly created [`EndpointBuilder`].
+///
+/// This mirrors the upstream `iroh::endpoint::presets::Preset` trait and is
+/// implementable from the foreign language: implement `apply` to configure the
+/// builder however you like (typically calling one of the
+/// [`EndpointBuilder::apply_n0`] / `apply_minimal` / `apply_n0_disable_relay`
+/// baselines first, since those install the crypto provider). The built-in
+/// presets are available as [`preset_n0`], [`preset_minimal`], and
+/// [`preset_n0_disable_relay`].
 #[uniffi::export(with_foreign)]
 pub trait Preset: Send + Sync + 'static {
     fn apply(&self, builder: Arc<EndpointBuilder>);
@@ -121,39 +153,51 @@ impl Preset for N0DisableRelayPreset {
     }
 }
 
+/// The n0 production preset (relays + discovery).
 #[uniffi::export]
 pub fn preset_n0() -> Arc<dyn Preset> {
     Arc::new(N0Preset)
 }
 
+/// The minimal preset (no external dependencies; good for tests / offline).
 #[uniffi::export]
 pub fn preset_minimal() -> Arc<dyn Preset> {
     Arc::new(MinimalPreset)
 }
 
+/// The n0 preset with relays disabled.
 #[uniffi::export]
 pub fn preset_n0_disable_relay() -> Arc<dyn Preset> {
     Arc::new(N0DisableRelayPreset)
 }
 
+/// Options passed to [`Endpoint::bind`].
 #[derive(derive_more::Debug, Default, uniffi::Record)]
 pub struct EndpointOptions {
+    /// Preset that configures the endpoint builder. Defaults to [`preset_n0`].
+    /// Implement the [`Preset`] trait in your language for full control.
     #[debug(skip)]
     #[uniffi(default = None)]
     pub preset: Option<Arc<dyn Preset>>,
-
+    /// Override the address the endpoint binds to. Accepts any standard
+    /// `host:port` form (IPv4 or IPv6).
     #[uniffi(default = None)]
     pub bind_addr: Option<String>,
-
+    /// Provide a specific secret key, identifying this endpoint. Must be 32 bytes long.
     #[uniffi(default = None)]
     pub secret_key: Option<Vec<u8>>,
-
+    /// ALPN protocols advertised on the underlying TLS handshake. Independent of
+    /// the per-protocol handlers in `protocols`; useful for client-only setups
+    /// or for declaring extra ALPNs.
     #[uniffi(default = None)]
     pub alpns: Option<Vec<Vec<u8>>>,
-
+    /// Override which relays the endpoint uses. Defaults to whatever the
+    /// chosen [`Preset`] configures.
     #[uniffi(default = None)]
     pub relay_mode: Option<Arc<RelayMode>>,
-
+    /// Custom protocols to accept on this endpoint, keyed by ALPN. If provided,
+    /// an internal router is spawned to dispatch incoming connections to the
+    /// supplied handlers.
     #[uniffi(default = None)]
     pub protocols: Option<HashMap<Vec<u8>, Arc<dyn ProtocolCreator>>>,
 }
@@ -192,28 +236,38 @@ impl iroh::protocol::ProtocolHandler for ProtocolWrapper {
     }
 }
 
+/// A snapshot value for a single endpoint metric.
 #[derive(Debug, uniffi::Record)]
 pub struct CounterStats {
+    /// The counter / gauge value.
     pub value: u32,
-
+    /// The metric description.
     pub description: String,
 }
 
+/// Flat snapshot of the headline numbers from `noq::ConnectionStats`.
+///
+/// Counters are `i64` (not `u64`) so Kotlin sees `Long`, not `ULong`.
 #[derive(Debug, uniffi::Record)]
 pub struct ConnectionStats {
+    /// Total UDP datagrams transmitted.
     pub udp_tx_datagrams: i64,
-
+    /// Total UDP bytes transmitted.
     pub udp_tx_bytes: i64,
-
+    /// Total UDP datagrams received.
     pub udp_rx_datagrams: i64,
-
+    /// Total UDP bytes received.
     pub udp_rx_bytes: i64,
-
+    /// Total packets considered lost.
     pub lost_packets: i64,
-
+    /// Total bytes considered lost.
     pub lost_bytes: i64,
 }
 
+/// An iroh endpoint.
+///
+/// Bind one with [`Endpoint::bind`]. Provide protocol handlers via
+/// [`EndpointOptions::protocols`] to dispatch incoming connections.
 #[derive(Clone, uniffi::Object)]
 pub struct Endpoint {
     inner: endpoint::Endpoint,
@@ -235,8 +289,12 @@ impl Endpoint {
 
 #[uniffi::export]
 impl Endpoint {
+    /// Bind a new endpoint with the given options.
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn bind(options: EndpointOptions) -> Result<Self, IrohError> {
+        // Start from an empty builder; the preset installs the baseline
+        // (crucially, the crypto provider). Explicit option fields are then
+        // layered on top so they always win.
         let wrapper = Arc::new(EndpointBuilder::from_inner(iroh::endpoint::Builder::empty()));
         let preset = options.preset.unwrap_or_else(preset_n0);
         preset.apply(wrapper.clone());
@@ -276,14 +334,17 @@ impl Endpoint {
         })
     }
 
+    /// The [`EndpointId`] of this endpoint.
     pub fn id(&self) -> Arc<EndpointId> {
         Arc::new(self.inner.id().into())
     }
 
+    /// The [`EndpointAddr`] for this endpoint (id + currently known addresses).
     pub fn addr(&self) -> Arc<EndpointAddr> {
         Arc::new(self.inner.addr().into())
     }
 
+    /// Look up cached information about a remote endpoint, if any.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remote_addr(&self, id: &EndpointId) -> Option<Arc<EndpointAddr>> {
         let info = self.inner.remote_info(id.into()).await?;
@@ -292,6 +353,9 @@ impl Endpoint {
         Some(Arc::new(iroh::EndpointAddr::from_parts(id, addrs).into()))
     }
 
+    /// Get current statistics for this endpoint.
+    ///
+    /// Keys are `"<group>:<metric>"`. Counter / gauge values are saturating-cast to `u32`.
     pub fn stats(&self) -> HashMap<String, CounterStats> {
         use iroh_metrics::{MetricValue, MetricsGroupSet};
 
@@ -316,6 +380,7 @@ impl Endpoint {
             .collect()
     }
 
+    /// Connect to a remote endpoint via the given ALPN.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect(&self, addr: &EndpointAddr, alpn: &[u8]) -> Result<Connection, IrohError> {
         let addr: iroh::EndpointAddr = addr.clone().try_into()?;
@@ -323,6 +388,7 @@ impl Endpoint {
         Ok(Connection(conn))
     }
 
+    /// Shut down the endpoint (and, if present, the protocol router).
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn close(&self) -> Result<(), IrohError> {
         if let Some(router) = &self.router {
@@ -333,18 +399,23 @@ impl Endpoint {
         Ok(())
     }
 
+    /// Returns true if the endpoint has been closed.
     pub fn is_closed(&self) -> bool {
         self.inner.is_closed()
     }
 
+    /// The [`SecretKey`] backing this endpoint's identity.
     pub fn secret_key(&self) -> Arc<SecretKey> {
         Arc::new(self.inner.secret_key().clone().into())
     }
 
+    /// Replace the set of ALPNs advertised by this endpoint.
     pub fn set_alpns(&self, alpns: Vec<Vec<u8>>) {
         self.inner.set_alpns(alpns);
     }
 
+    /// Add an external (manually-known) socket address that this endpoint is
+    /// reachable on. Useful when running behind a static NAT / load balancer.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn add_external_addr(&self, addr: String) -> Result<(), IrohError> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
@@ -352,12 +423,15 @@ impl Endpoint {
         Ok(())
     }
 
+    /// Remove a previously-added external address. Returns true if an entry was
+    /// removed.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remove_external_addr(&self, addr: String) -> Result<bool, IrohError> {
         let socket = std::net::SocketAddr::from_str(&addr).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_external_addr(&socket).await)
     }
 
+    /// The local socket addresses this endpoint is bound to.
     pub fn bound_sockets(&self) -> Vec<String> {
         self.inner
             .bound_sockets()
@@ -366,11 +440,13 @@ impl Endpoint {
             .collect()
     }
 
+    /// Resolves once the endpoint has a usable home relay.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn online(&self) {
         self.inner.online().await;
     }
 
+    /// Insert (or replace) a relay configuration at runtime.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn insert_relay(&self, config: RelayConfig) -> Result<(), IrohError> {
         let config: iroh::RelayConfig = config.try_into()?;
@@ -379,18 +455,31 @@ impl Endpoint {
         Ok(())
     }
 
+    /// Remove a relay configuration at runtime. Returns true if a relay was
+    /// removed.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn remove_relay(&self, url: String) -> Result<bool, IrohError> {
         let url = iroh::RelayUrl::from_str(&url).map_err(anyhow::Error::from)?;
         Ok(self.inner.remove_relay(&url).await.is_some())
     }
 
+    /// Pull the next incoming connection attempt from the accept queue.
+    ///
+    /// Returns `None` once the endpoint is closed. Use this for a custom accept
+    /// loop instead of (or in addition to) registering protocol handlers via
+    /// [`EndpointOptions::protocols`].
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_next(&self) -> Option<Arc<Incoming>> {
         let incoming = self.inner.accept().await?;
         Some(Arc::new(Incoming::new(incoming)))
     }
 
+    /// Begin a connection attempt to `addr` for `alpn`, returning the
+    /// in-progress [`Connecting`] state.
+    ///
+    /// Unlike [`Self::connect`], which awaits the handshake before returning,
+    /// this exposes the pre-handshake handle so the caller can inspect ALPN or
+    /// drop the attempt explicitly.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn connect_pending(
         &self,
@@ -406,14 +495,22 @@ impl Endpoint {
         Ok(Connecting::new(connecting))
     }
 
+    /// Register a callback that fires whenever the endpoint's [`EndpointAddr`]
+    /// changes (relay home rotates, IP discovered, etc.). The returned
+    /// [`WatchHandle`] cancels the watcher when dropped or when its `stop()`
+    /// method is called.
     pub fn watch_addr(&self, callback: Arc<dyn AddrChangeCallback>) -> Arc<WatchHandle> {
         Arc::new(watch::spawn_watch_addr(self.inner.clone(), callback))
     }
 
+    /// Register a callback that fires whenever the list of relays this endpoint
+    /// is currently connected to changes.
     pub fn watch_home_relay(&self, callback: Arc<dyn HomeRelayCallback>) -> Arc<WatchHandle> {
         Arc::new(watch::spawn_home_relay_watch(self.inner.clone(), callback))
     }
 
+    /// Register a callback that fires every time the underlying network stack
+    /// reports a change (interface up/down, NAT change, roaming, etc.).
     pub fn watch_network_change(
         &self,
         callback: Arc<dyn NetworkChangeCallback>,
@@ -425,6 +522,7 @@ impl Endpoint {
     }
 }
 
+/// An active QUIC connection to a remote endpoint.
 #[derive(uniffi::Object)]
 pub struct Connection(endpoint::Connection);
 
@@ -436,22 +534,26 @@ impl From<endpoint::Connection> for Connection {
 
 #[uniffi::export]
 impl Connection {
+    /// The ALPN protocol negotiated for this connection.
     pub fn alpn(&self) -> Vec<u8> {
         self.0.alpn().to_vec()
     }
 
+    /// Open a new unidirectional outgoing stream.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn open_uni(&self) -> Result<SendStream, IrohError> {
         let s = self.0.open_uni().await?;
         Ok(SendStream::new(s))
     }
 
+    /// Accept the next incoming unidirectional stream.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_uni(&self) -> Result<RecvStream, IrohError> {
         let r = self.0.accept_uni().await?;
         Ok(RecvStream::new(r))
     }
 
+    /// Open a new bidirectional outgoing stream.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn open_bi(&self) -> Result<BiStream, IrohError> {
         let (s, r) = self.0.open_bi().await?;
@@ -461,6 +563,7 @@ impl Connection {
         })
     }
 
+    /// Accept the next incoming bidirectional stream.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn accept_bi(&self) -> Result<BiStream, IrohError> {
         let (s, r) = self.0.accept_bi().await?;
@@ -470,22 +573,28 @@ impl Connection {
         })
     }
 
+    /// Read the next datagram from the connection.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_datagram(&self) -> Result<Vec<u8>, IrohError> {
         let res = self.0.read_datagram().await?;
         Ok(res.to_vec())
     }
 
+    /// Wait for the connection to be closed, returning the cause.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn closed(&self) -> String {
         let err = self.0.closed().await;
         err.to_string()
     }
 
+    /// If the connection is closed, the reason why. None if still open.
     pub fn close_reason(&self) -> Option<String> {
         self.0.close_reason().map(|s| s.to_string())
     }
 
+    /// Close the connection immediately with the given application error code.
+    ///
+    /// Signed for Kotlin/Swift ergonomics; negative values are rejected.
     pub fn close(&self, error_code: i64, reason: &[u8]) -> Result<(), IrohError> {
         let unsigned =
             u64::try_from(error_code).map_err(|_| anyhow::anyhow!("error_code must be >= 0"))?;
@@ -494,27 +603,34 @@ impl Connection {
         Ok(())
     }
 
+    /// Send a datagram on this connection.
     pub fn send_datagram(&self, data: Vec<u8>) -> Result<(), IrohError> {
         self.0.send_datagram(data.into())?;
         Ok(())
     }
 
+    /// Maximum size of a datagram that can currently be sent.
     pub fn max_datagram_size(&self) -> Option<u64> {
         self.0.max_datagram_size().map(|s| s as _)
     }
 
+    /// Bytes available in the datagram send buffer.
     pub fn datagram_send_buffer_space(&self) -> u64 {
         self.0.datagram_send_buffer_space() as _
     }
 
+    /// The [`EndpointId`] of the remote peer.
     pub fn remote_id(&self) -> Arc<EndpointId> {
         Arc::new(self.0.remote_id().into())
     }
 
+    /// A stable identifier for this connection.
     pub fn stable_id(&self) -> u64 {
         self.0.stable_id() as _
     }
 
+    /// Current best estimate of this connection's RTT on the selected path,
+    /// in milliseconds. `None` if no path is currently selected.
     pub fn rtt(&self) -> Option<u64> {
         self.0
             .paths()
@@ -523,6 +639,7 @@ impl Connection {
             .map(|p| p.rtt().as_millis() as u64)
     }
 
+    /// A flat snapshot of the most useful headline statistics for this connection.
     pub fn stats(&self) -> ConnectionStats {
         let s = self.0.stats();
         ConnectionStats {
@@ -535,40 +652,51 @@ impl Connection {
         }
     }
 
+    /// Like [`Connection::send_datagram`] but waits for capacity if the send
+    /// buffer is full.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn send_datagram_wait(&self, data: Vec<u8>) -> Result<(), IrohError> {
         self.0.send_datagram_wait(data.into()).await?;
         Ok(())
     }
 
+    /// Which side of the connection we are (client or server).
     pub fn side(&self) -> Side {
         self.0.side().into()
     }
 
+    /// A snapshot of all currently open network paths for this connection.
     pub fn paths(&self) -> Vec<PathSnapshot> {
         path::snapshot_paths(&self.0)
     }
 
+    /// Register a callback that fires with the current set of open paths
+    /// whenever the path list (or selected path) changes.
     pub fn watch_paths(&self, callback: Arc<dyn PathChangeCallback>) -> Arc<WatchHandle> {
         Arc::new(path::spawn_paths_watch(self.0.clone(), callback))
     }
 
+    /// Register a callback that fires for each individual path event (path
+    /// opened, closed, selected, or lagged).
     pub fn watch_path_events(&self, callback: Arc<dyn PathEventCallback>) -> Arc<WatchHandle> {
         Arc::new(path::spawn_path_events_watch(self.0.clone(), callback))
     }
 
+    /// Set the maximum number of concurrent incoming unidirectional streams.
     pub fn set_max_concurrent_uni_streams(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
         self.0.set_max_concurrent_uni_streams(n);
         Ok(())
     }
 
+    /// Set the receive window for this connection.
     pub fn set_receive_window(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
         self.0.set_receive_window(n);
         Ok(())
     }
 
+    /// Set the maximum number of concurrent incoming bidirectional streams.
     pub fn set_max_concurrent_bi_streams(&self, count: u64) -> Result<(), IrohError> {
         let n = endpoint::VarInt::from_u64(count)?;
         self.0.set_max_concurrent_bi_streams(n);
@@ -576,6 +704,7 @@ impl Connection {
     }
 }
 
+/// A bidirectional QUIC stream pair.
 #[derive(uniffi::Object)]
 pub struct BiStream {
     send: SendStream,
@@ -593,6 +722,7 @@ impl BiStream {
     }
 }
 
+/// The outgoing half of a QUIC stream.
 #[derive(Clone, uniffi::Object)]
 pub struct SendStream(Arc<Mutex<endpoint::SendStream>>);
 
@@ -604,6 +734,7 @@ impl SendStream {
 
 #[uniffi::export]
 impl SendStream {
+    /// Write some bytes, returning the number actually written.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn write(&self, buf: &[u8]) -> Result<u64, IrohError> {
         let mut s = self.0.lock().await;
@@ -611,6 +742,7 @@ impl SendStream {
         Ok(written as _)
     }
 
+    /// Write all bytes, looping as needed.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn write_all(&self, buf: &[u8]) -> Result<(), IrohError> {
         let mut s = self.0.lock().await;
@@ -618,6 +750,7 @@ impl SendStream {
         Ok(())
     }
 
+    /// Signal that no more data will be sent on this stream.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn finish(&self) -> Result<(), IrohError> {
         let mut s = self.0.lock().await;
@@ -625,6 +758,7 @@ impl SendStream {
         Ok(())
     }
 
+    /// Abort the stream with the given error code.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn reset(&self, error_code: u64) -> Result<(), IrohError> {
         let error_code = endpoint::VarInt::from_u64(error_code)?;
@@ -661,6 +795,7 @@ impl SendStream {
     }
 }
 
+/// The incoming half of a QUIC stream.
 #[derive(Clone, uniffi::Object)]
 pub struct RecvStream(Arc<Mutex<endpoint::RecvStream>>);
 
@@ -672,6 +807,7 @@ impl RecvStream {
 
 #[uniffi::export]
 impl RecvStream {
+    /// Read up to `size_limit` bytes into a fresh buffer.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read(&self, size_limit: u32) -> Result<Vec<u8>, IrohError> {
         let mut buf = vec![0u8; size_limit as _];
@@ -682,6 +818,7 @@ impl RecvStream {
         Ok(buf)
     }
 
+    /// Read exactly `size` bytes, erroring if the stream ends early.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_exact(&self, size: u32) -> Result<Vec<u8>, IrohError> {
         let mut buf = vec![0u8; size as _];
@@ -690,6 +827,7 @@ impl RecvStream {
         Ok(buf)
     }
 
+    /// Read until end-of-stream, with `size_limit` as a maximum.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn read_to_end(&self, size_limit: u32) -> Result<Vec<u8>, IrohError> {
         let mut r = self.0.lock().await;
@@ -703,12 +841,14 @@ impl RecvStream {
         r.id().to_string()
     }
 
+    /// Total bytes read from this stream so far.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn bytes_read(&self) -> Result<u64, IrohError> {
         let r = self.0.lock().await;
         Ok(r.bytes_read()?)
     }
 
+    /// Stop the incoming stream with an error code.
     #[uniffi::method(async_runtime = "tokio")]
     pub async fn stop(&self, error_code: u64) -> Result<(), IrohError> {
         let error_code = endpoint::VarInt::from_u64(error_code)?;
@@ -729,6 +869,7 @@ impl RecvStream {
 mod tests {
     use super::*;
 
+    /// A user-implemented [`Preset`]: minimal baseline + a custom ALPN.
     #[derive(Debug)]
     struct CustomPreset;
     impl Preset for CustomPreset {
@@ -791,13 +932,17 @@ mod tests {
 
     #[tokio::test]
     async fn test_side_paths_compile() {
+        // Surface-level smoke test: the new accept/path types must compile and
+        // be callable. End-to-end connection establishment lives in higher-level
+        // language-binding tests.
         let ep = Endpoint::bind(EndpointOptions {
             preset: Some(crate::preset_minimal()),
             ..Default::default()
         })
         .await
         .unwrap();
-
+        // accept_next polled with timeout: just confirm it returns a future of
+        // Option<Arc<Incoming>>.
         let timeout = tokio::time::sleep(std::time::Duration::from_millis(10));
         tokio::pin!(timeout);
         tokio::select! {
@@ -809,6 +954,9 @@ mod tests {
 
     const TEST_ALPN: &[u8] = b"iroh-ffi/test/0";
 
+    /// Full end-to-end: two endpoints, direct (no relay) connection, bi-stream
+    /// echo, datagram round-trip, and connection introspection. This is the
+    /// canonical connectivity test mirrored across every binding language.
     #[tokio::test]
     async fn test_connect_echo_roundtrip() {
         let server = Endpoint::bind(EndpointOptions {
@@ -838,6 +986,7 @@ mod tests {
                 send.write_all(&msg).await.unwrap();
                 send.finish().await.unwrap();
 
+                // datagram echo
                 let dg = conn.read_datagram().await.unwrap();
                 conn.send_datagram(dg).unwrap();
 

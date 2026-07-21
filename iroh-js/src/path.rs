@@ -2,6 +2,7 @@ use iroh::endpoint::LocalTransportAddr;
 use iroh_base::TransportAddr;
 use napi_derive::napi;
 
+/// Flattened headline numbers from `noq::PathStats`.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct PathStatsRecord {
@@ -34,6 +35,7 @@ impl From<iroh::endpoint::PathStats> for PathStatsRecord {
     }
 }
 
+/// A flat snapshot of an open path's state.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct PathSnapshot {
@@ -64,6 +66,7 @@ pub(crate) fn local_transport_addr_to_string(addr: &LocalTransportAddr) -> Strin
     }
 }
 
+/// An event from `Connection::watchPathEvents`.
 #[derive(Debug, Clone)]
 #[napi(string_enum)]
 pub enum PathEventKind {
@@ -73,6 +76,7 @@ pub enum PathEventKind {
     Lagged,
 }
 
+/// A path event with its associated data.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct PathEvent {
