@@ -7,7 +7,7 @@
     "dumbridge",
     "napi"
   ],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "commonjs",
   "main": "index.js",
   "types": "index.d.ts",
@@ -37,8 +37,8 @@
   },
   "license": "MIT OR Apache-2.0",
   "devDependencies": {
-    "@napi-rs/cli": "^3.6.2",
-    "typedoc": "^0.27.6",
+    "@napi-rs/cli": "^3.7.2",
+    "typedoc": "^0.28.20",
     "typescript": "~5.8.3"
   },
   "scripts": {
